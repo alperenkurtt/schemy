@@ -1,4 +1,4 @@
-def main() -> None:
+def serve() -> None:
     import os
 
     import uvicorn
