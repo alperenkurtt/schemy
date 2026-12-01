@@ -38,10 +38,9 @@ class AskRequest(BaseModel):
 
 
 def get_llm() -> OpenAI:
-    # Asking spends LLM credit, so it is off unless ASK_ENABLED=true. Until sign-in
-    # and daily limits exist (stage 4), it is only switched on locally.
-    enabled = os.getenv("ASK_ENABLED", "").strip().lower() == "true"
-    if not enabled or not os.getenv("OPENROUTER_API_KEY"):
+    # No key = asking is switched off. Until sign-in and daily limits exist
+    # (stage 4), the key is only set locally, never on the public server.
+    if not os.getenv("OPENROUTER_API_KEY"):
         raise HTTPException(503, "Asking questions is not enabled on this server yet.")
     return llm_client()
 
