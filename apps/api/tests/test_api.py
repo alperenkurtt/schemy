@@ -35,10 +35,18 @@ def client():
     app.dependency_overrides.clear()
 
 
-def test_ask_is_disabled_without_api_key(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("enabled", "key"),
+    [(None, "sk-test"), ("false", "sk-test"), ("true", None)],
+)
+def test_ask_is_disabled_unless_switched_on_with_a_key(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, enabled: str | None, key: str | None
 ) -> None:
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    for name, value in (("ASK_ENABLED", enabled), ("OPENROUTER_API_KEY", key)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
     response = client.post("/ask", json={"question": "hi"})
     assert response.status_code == 503
 

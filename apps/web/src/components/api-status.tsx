@@ -4,14 +4,13 @@ import { useEffect, useState } from "react";
 
 type Status = "checking" | "online" | "offline";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 export function ApiStatus() {
   const [status, setStatus] = useState<Status>("checking");
 
   useEffect(() => {
+    // Goes through the /api proxy (see next.config.ts).
     // Also acts as the "wake up" ping for the sleeping free-tier backend.
-    fetch(`${API_URL}/health`)
+    fetch("/api/health")
       .then((res) => setStatus(res.ok ? "online" : "offline"))
       .catch(() => setStatus("offline"));
   }, []);
