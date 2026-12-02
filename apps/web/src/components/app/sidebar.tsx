@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronRight, Database, Table2, Upload } from "lucide-react";
+import { ChevronRight, Database, Plus, Table2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ApiStatus } from "@/components/api-status";
 import { Logo } from "@/components/logo";
-import { getDatasetSchema, type DatasetSchema } from "@/lib/api";
+import type { DatasetSchema } from "@/lib/api";
 import { formatRowCount } from "@/lib/format";
+import type { DatasetRef } from "@/lib/my-datasets";
 
 function TableItem({ table }: { table: DatasetSchema["tables"][number] }) {
   const [open, setOpen] = useState(false);
@@ -37,20 +38,77 @@ function TableItem({ table }: { table: DatasetSchema["tables"][number] }) {
   );
 }
 
-export function Sidebar({ dataset }: { dataset: string }) {
-  const [schema, setSchema] = useState<DatasetSchema | null>(null);
-  const [error, setError] = useState(false);
+function DatasetItem({
+  dataset,
+  active,
+  onSelect,
+  onDelete,
+}: {
+  dataset: DatasetRef;
+  active: boolean;
+  onSelect: () => void;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
 
+  // A pending "Delete?" quietly cancels itself.
   useEffect(() => {
-    const ctrl = new AbortController();
-    getDatasetSchema(dataset, ctrl.signal)
-      .then(setSchema)
-      .catch((e) => {
-        if (e.name !== "AbortError") setError(true);
-      });
-    return () => ctrl.abort();
-  }, [dataset]);
+    if (!confirming) return;
+    const t = setTimeout(() => setConfirming(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirming]);
 
+  return (
+    <li
+      className={`group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
+        active ? "bg-hover text-text" : "text-muted hover:bg-hover hover:text-text"
+      }`}
+    >
+      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <Database size={14} className={`shrink-0 ${active ? "text-accent" : "text-faint"}`} />
+        <span className="truncate">{dataset.name}</span>
+      </button>
+      {dataset.sample ? (
+        <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">SAMPLE</span>
+      ) : confirming ? (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="rounded px-1.5 py-0.5 text-[11px] font-medium text-bad hover:bg-bad/10"
+        >
+          Delete?
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Delete ${dataset.name}`}
+          onClick={() => setConfirming(true)}
+          className="rounded p-0.5 text-faint opacity-0 transition hover:text-bad focus:opacity-100 group-hover:opacity-100"
+        >
+          <Trash2 size={13} />
+        </button>
+      )}
+    </li>
+  );
+}
+
+export function Sidebar({
+  datasets,
+  activeId,
+  schema,
+  schemaError,
+  onSelect,
+  onDelete,
+  onUpload,
+}: {
+  datasets: DatasetRef[];
+  activeId: string;
+  schema: DatasetSchema | null;
+  schemaError: string | null;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
+  onUpload: () => void;
+}) {
   return (
     <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-surface md:flex">
       <div className="flex h-14 items-center px-4">
@@ -60,29 +118,41 @@ export function Sidebar({ dataset }: { dataset: string }) {
       </div>
 
       <div className="px-3">
-        <div className="px-2 pb-1 text-xs font-medium text-faint">Dataset</div>
-        <div className="flex items-center gap-2 rounded-md bg-hover px-2 py-1.5 text-sm text-text">
-          <Database size={14} className="text-accent" />
-          <span className="capitalize">{dataset}</span>
-          <span className="ml-auto rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
-            SAMPLE
-          </span>
+        <div className="flex items-center px-2 pb-1">
+          <span className="text-xs font-medium text-faint">Datasets</span>
+          <button
+            type="button"
+            onClick={onUpload}
+            aria-label="Upload your data"
+            className="ml-auto rounded p-0.5 text-faint hover:bg-hover hover:text-text"
+          >
+            <Plus size={14} />
+          </button>
         </div>
+        <ul className="space-y-0.5">
+          {datasets.map((d) => (
+            <DatasetItem
+              key={d.id}
+              dataset={d}
+              active={d.id === activeId}
+              onSelect={() => onSelect(d.id)}
+              onDelete={() => onDelete(d.id)}
+            />
+          ))}
+        </ul>
         <button
           type="button"
-          disabled
-          title="Coming soon"
-          className="mt-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-faint"
+          onClick={onUpload}
+          className="mt-1 flex w-full items-center gap-2 rounded-md border border-dashed border-line-strong px-2 py-1.5 text-sm text-muted transition hover:border-accent/60 hover:text-text"
         >
-          <Upload size={14} /> Upload your data
-          <span className="ml-auto text-[10px]">soon</span>
+          <Plus size={14} /> Upload your data
         </button>
       </div>
 
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div className="px-2 pb-1 text-xs font-medium text-faint">Tables</div>
-        {error && <p className="px-2 text-xs text-bad">Could not load the tables.</p>}
-        {!schema && !error && (
+        {schemaError && <p className="px-2 text-xs text-bad">{schemaError}</p>}
+        {!schema && !schemaError && (
           <div className="space-y-1.5 px-2 pt-1">
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="h-4 animate-pulse rounded bg-hover" />

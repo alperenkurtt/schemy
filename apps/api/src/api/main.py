@@ -2,16 +2,20 @@ import json
 import logging
 import os
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
+from api import datasets
 from api.config import llm_client, model_name
-from api.pipeline import ask, cached_profile, sample_path
+from api.datasets import DatasetInfo
+from api.ingest import IngestError
+from api.pipeline import ask, cached_profile
 
 logger = logging.getLogger("schemy")
 
@@ -32,23 +36,27 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def dataset_path(name: str):
+def features_enabled() -> bool:
+    # No key = asking and uploading are switched off. Until sign-in and daily
+    # limits exist (stage 4), the key is only set locally, never on the public server.
+    return bool(os.getenv("OPENROUTER_API_KEY"))
+
+
+def find_dataset(dataset_id: str) -> tuple[Path, DatasetInfo]:
     try:
-        path = sample_path(name)
+        return datasets.resolve(dataset_id)
     except KeyError:
-        raise HTTPException(404, f"Unknown dataset: {name}") from None
-    if not path.is_file():
-        raise HTTPException(503, "Dataset is not built yet.")
-    return path
+        raise HTTPException(404, "Dataset not found.") from None
+    except FileNotFoundError:
+        raise HTTPException(503, "Dataset is not built yet.") from None
 
 
-@app.get("/datasets/{name}")
-def dataset_schema(name: str) -> dict[str, Any]:
-    """Tables and columns of a dataset, for the data panel in the UI."""
-    path = dataset_path(name)
+def schema_payload(path: Path, info: DatasetInfo) -> dict[str, Any]:
     profile = cached_profile(path, path.stat().st_mtime)
     return {
-        "name": name,
+        "id": info.id,
+        "name": info.name,
+        "sample": info.sample,
         "tables": [
             {
                 "name": t.name,
@@ -62,15 +70,44 @@ def dataset_schema(name: str) -> dict[str, Any]:
     }
 
 
+@app.get("/datasets/{dataset_id}")
+def dataset_schema(dataset_id: str) -> dict[str, Any]:
+    """Name, tables and columns of a dataset, for the data panel in the UI."""
+    return schema_payload(*find_dataset(dataset_id))
+
+
+@app.post("/datasets", status_code=201)
+def upload_dataset(
+    files: Annotated[list[UploadFile], File()],
+    name: Annotated[str, Form(max_length=80)] = "",
+) -> dict[str, Any]:
+    """Create a dataset from uploaded CSV/TSV, Excel, Parquet or SQLite files."""
+    if not features_enabled():
+        raise HTTPException(503, "Uploading data is not enabled on this server yet.")
+    try:
+        info = datasets.save_upload(name, [(f.filename or "", f.file) for f in files])
+    except IngestError as e:
+        raise HTTPException(422, str(e)) from None
+    return schema_payload(*find_dataset(info.id))
+
+
+@app.delete("/datasets/{dataset_id}", status_code=204)
+def delete_dataset(dataset_id: str) -> None:
+    if dataset_id in datasets.SAMPLES:
+        raise HTTPException(403, "Sample datasets cannot be deleted.")
+    try:
+        datasets.delete_upload(dataset_id)
+    except KeyError:
+        raise HTTPException(404, "Dataset not found.") from None
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
-    dataset: str = "northwind"
+    dataset: str = Field(default="northwind", max_length=40)
 
 
 def get_llm() -> OpenAI:
-    # No key = asking is switched off. Until sign-in and daily limits exist
-    # (stage 4), the key is only set locally, never on the public server.
-    if not os.getenv("OPENROUTER_API_KEY"):
+    if not features_enabled():
         raise HTTPException(503, "Asking questions is not enabled on this server yet.")
     return llm_client()
 
@@ -89,7 +126,7 @@ def sse(events: Iterator[dict[str, Any]]) -> Iterator[str]:
 def ask_question(
     body: AskRequest, client: Annotated[OpenAI, Depends(get_llm)]
 ) -> StreamingResponse:
-    path = dataset_path(body.dataset)
+    path, _ = find_dataset(body.dataset)
     events = ask(body.question.strip(), path, client=client, model=model_name())
     return StreamingResponse(
         sse(events),

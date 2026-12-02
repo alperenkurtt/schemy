@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
+  experimental: {
+    // Uploads go through the proxy too: allow the 50 MB dataset limit (+ form overhead)
+    // and give the backend time to convert large files.
+    proxyClientMaxBodySize: "55mb",
+    proxyTimeout: 120_000,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

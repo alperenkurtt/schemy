@@ -1,35 +1,68 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
-import { streamAsk } from "@/lib/api";
+import { deleteDataset, getDatasetSchema, NotFoundError, streamAsk, type DatasetSchema } from "@/lib/api";
+import { formatRowCount } from "@/lib/format";
+import { loadUploads, SAMPLE_DATASETS, saveUploads, type DatasetRef } from "@/lib/my-datasets";
 import { applyEvent, newTurn, type Turn } from "@/lib/turn";
 import { AnswerCard } from "./answer-card";
 import { Composer } from "./composer";
 import { Sidebar } from "./sidebar";
+import { UploadDialog } from "./upload-dialog";
 
-const DATASET = "northwind";
+const DEFAULT_DATASET = SAMPLE_DATASETS[0].id;
 
-const EXAMPLES = [
+const NORTHWIND_EXAMPLES = [
   { lang: "EN", text: "Which 5 products brought in the most revenue?" },
   { lang: "TR", text: "Bu yıl en çok sipariş veren 3 müşteri kim?" },
   { lang: "DE", text: "Wie hat sich der Umsatz pro Jahr entwickelt?" },
   { lang: "TR", text: "Deniz ürünleri kategorisinde kaç ürün var?" },
 ];
 
-function EmptyState({ onAsk }: { onAsk: (q: string) => void }) {
+function uploadExamples(schema: DatasetSchema | null) {
+  const first = schema?.tables[0]?.name;
+  return [
+    { lang: "EN", text: "How many rows does each table have?" },
+    ...(first ? [{ lang: "EN", text: `Show 10 example rows from ${first}` }] : []),
+  ];
+}
+
+function EmptyState({
+  dataset,
+  schema,
+  onAsk,
+}: {
+  dataset: DatasetRef;
+  schema: DatasetSchema | null;
+  onAsk: (q: string) => void;
+}) {
+  const examples = dataset.sample ? NORTHWIND_EXAMPLES : uploadExamples(schema);
+  const rows = schema?.tables.reduce((n, t) => n + t.row_count, 0) ?? 0;
   return (
     <div className="animate-fade-up mx-auto flex max-w-2xl flex-col items-center pt-[12vh] text-center">
-      <h1 className="text-3xl font-semibold tracking-tight text-text">Ask Northwind anything</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-text">Ask {dataset.name} anything</h1>
       <p className="mt-3 max-w-md text-muted">
-        A sample database of a food trading company — customers, orders, products and employees.
-        Ask in any language; you get the answer, a chart and the SQL behind it.
+        {dataset.sample
+          ? "A sample database of a food trading company — customers, orders, products and employees. Ask in any language; you get the answer, a chart and the SQL behind it."
+          : schema
+            ? `${schema.tables.length} ${schema.tables.length === 1 ? "table" : "tables"} · ${formatRowCount(rows)} rows. Ask in any language; you get the answer, a chart and the SQL behind it.`
+            : "Ask in any language; you get the answer, a chart and the SQL behind it."}
       </p>
+      {!dataset.sample && schema && (
+        <div className="mt-4 flex max-w-xl flex-wrap justify-center gap-1.5">
+          {schema.tables.map((t) => (
+            <span key={t.name} className="rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-muted">
+              {t.name}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
-        {EXAMPLES.map((ex) => (
+        {examples.map((ex) => (
           <button
             key={ex.text}
             type="button"
@@ -49,10 +82,51 @@ function EmptyState({ onAsk }: { onAsk: (q: string) => void }) {
 }
 
 export function AskApp() {
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [uploads, setUploads] = useState<DatasetRef[]>([]);
+  const [activeId, setActiveId] = useState(DEFAULT_DATASET);
+  const [schemas, setSchemas] = useState<Record<string, DatasetSchema>>({});
+  const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
+  const [showUpload, setShowUpload] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const busy = turns.at(-1)?.status === "running";
+
+  const datasets = [...SAMPLE_DATASETS, ...uploads];
+  const active = datasets.find((d) => d.id === activeId) ?? SAMPLE_DATASETS[0];
+  const schema = schemas[active.id] ?? null;
+  const turns = turnsBy[active.id] ?? [];
+  const busy = Object.values(turnsBy).some((ts) => ts.at(-1)?.status === "running");
+
+  // localStorage only exists in the browser, so the list is read after mounting.
+  useEffect(() => setUploads(loadUploads()), []);
+
+  const forget = useCallback((id: string) => {
+    setUploads((list) => {
+      const next = list.filter((d) => d.id !== id);
+      saveUploads(next);
+      return next;
+    });
+    const without = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id));
+    setTurnsBy(without);
+    setSchemas(without);
+    setActiveId((current) => (current === id ? DEFAULT_DATASET : current));
+  }, []);
+
+  // Load the active dataset's tables (once per dataset).
+  useEffect(() => {
+    if (schemas[active.id]) return;
+    const ctrl = new AbortController();
+    setSchemaError(null);
+    getDatasetSchema(active.id, ctrl.signal)
+      .then((s) => setSchemas((all) => ({ ...all, [s.id]: s })))
+      .catch((e) => {
+        if (e.name === "AbortError") return;
+        // An upload the server no longer has (deleted or expired): drop it from the list.
+        if (e instanceof NotFoundError && !active.sample) forget(active.id);
+        else setSchemaError("Could not load the tables.");
+      });
+    return () => ctrl.abort();
+  }, [active.id, active.sample, schemas, forget]);
 
   // Follow the newest answer as it streams in.
   const last = turns.at(-1);
@@ -62,17 +136,23 @@ export function AskApp() {
 
   async function ask(question: string) {
     if (busy) return;
+    const datasetId = active.id;
     const turn = newTurn(question);
     const update = (fn: (t: Turn) => Turn) =>
-      setTurns((all) => all.map((t) => (t.id === turn.id ? fn(t) : t)));
-    setTurns((all) => [...all, turn]);
+      setTurnsBy((all) => ({
+        ...all,
+        [datasetId]: (all[datasetId] ?? []).map((t) => (t.id === turn.id ? fn(t) : t)),
+      }));
+    setTurnsBy((all) => ({ ...all, [datasetId]: [...(all[datasetId] ?? []), turn] }));
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      await streamAsk(question, DATASET, (e) => update((t) => applyEvent(t, e)), ctrl.signal);
+      await streamAsk(question, datasetId, (e) => update((t) => applyEvent(t, e)), ctrl.signal);
       // A stream that ends without "done" (e.g. the server crashed) must not spin forever.
-      update((t) => (t.status === "running" ? { ...t, status: "failed", error: t.error ?? "The answer was cut off." } : t));
+      update((t) =>
+        t.status === "running" ? { ...t, status: "failed", error: t.error ?? "The answer was cut off." } : t,
+      );
     } catch (e) {
       const stopped = (e as Error).name === "AbortError";
       update((t) => ({ ...t, status: "failed", error: stopped ? "Stopped." : (e as Error).message }));
@@ -81,22 +161,70 @@ export function AskApp() {
     }
   }
 
+  async function remove(id: string) {
+    try {
+      await deleteDataset(id);
+      forget(id);
+    } catch (e) {
+      setSchemaError((e as Error).message);
+    }
+  }
+
+  function uploaded(s: DatasetSchema) {
+    const ref = { id: s.id, name: s.name, sample: false };
+    setUploads((list) => {
+      const next = [...list, ref];
+      saveUploads(next);
+      return next;
+    });
+    setSchemas((all) => ({ ...all, [s.id]: s }));
+    setActiveId(s.id);
+    setShowUpload(false);
+  }
+
   return (
     <div className="flex h-dvh">
-      <Sidebar dataset={DATASET} />
+      <Sidebar
+        datasets={datasets}
+        activeId={active.id}
+        schema={schema}
+        schemaError={schemaError}
+        onSelect={setActiveId}
+        onDelete={remove}
+        onUpload={() => setShowUpload(true)}
+      />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center border-b border-line px-4 md:hidden">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
           <Link href="/">
             <Logo />
           </Link>
-          <span className="ml-auto text-xs capitalize text-faint">{DATASET} · sample</span>
+          <select
+            value={active.id}
+            onChange={(e) => setActiveId(e.target.value)}
+            aria-label="Dataset"
+            className="ml-auto max-w-40 truncate rounded-md border border-line bg-surface px-2 py-1 text-sm text-text"
+          >
+            {datasets.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label="Upload your data"
+            onClick={() => setShowUpload(true)}
+            className="rounded-md border border-line p-1.5 text-muted"
+          >
+            <Plus size={14} />
+          </button>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-4 py-8">
             {turns.length === 0 ? (
-              <EmptyState onAsk={ask} />
+              <EmptyState dataset={active} schema={schema} onAsk={ask} />
             ) : (
               <div className="space-y-12">
                 {turns.map((t) => (
@@ -117,6 +245,8 @@ export function AskApp() {
           </div>
         </div>
       </main>
+
+      {showUpload && <UploadDialog onClose={() => setShowUpload(false)} onUploaded={uploaded} />}
     </div>
   );
 }

@@ -34,3 +34,6 @@ docs/*.txt
 
 # Eval reports
 apps/api/evals/results/
+
+# Uploaded datasets (local development)
+apps/api/data/uploads/

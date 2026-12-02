@@ -23,15 +23,6 @@ from api.engine import QueryResult
 from api.profile import DatasetProfile, build_profile
 from api.report import write_report
 
-DATASETS_DIR = Path(__file__).resolve().parents[2] / "data" / "datasets"
-SAMPLE_DATASETS = {"northwind"}
-
-
-def sample_path(name: str) -> Path:
-    if name not in SAMPLE_DATASETS:
-        raise KeyError(name)
-    return DATASETS_DIR / f"{name}.duckdb"
-
 
 @lru_cache(maxsize=16)
 def cached_profile(path: Path, mtime: float) -> DatasetProfile:

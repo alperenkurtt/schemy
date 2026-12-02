@@ -39,7 +39,9 @@ export type AskEvent =
   | { event: "done"; data: DoneInfo };
 
 export type DatasetSchema = {
+  id: string;
   name: string;
+  sample: boolean;
   tables: {
     name: string;
     row_count: number;
@@ -47,10 +49,53 @@ export type DatasetSchema = {
   }[];
 };
 
-export async function getDatasetSchema(name: string, signal?: AbortSignal): Promise<DatasetSchema> {
-  const res = await fetch(`/api/datasets/${encodeURIComponent(name)}`, { signal });
-  if (!res.ok) throw new Error(`Could not load the dataset (${res.status}).`);
-  return res.json();
+async function errorMessage(res: Response) {
+  const body = await res.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : `The request failed (${res.status}).`;
+}
+
+export class NotFoundError extends Error {}
+
+export async function getDatasetSchema(id: string, signal?: AbortSignal) {
+  const res = await fetch(`/api/datasets/${encodeURIComponent(id)}`, { signal });
+  if (res.status === 404) throw new NotFoundError("Dataset not found.");
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as DatasetSchema;
+}
+
+/**
+ * Upload files as a new dataset. Uses XMLHttpRequest because fetch can't report
+ * upload progress. `onProgress` gets 0..1 while bytes are sent; after that the
+ * server is still converting the files until the promise resolves.
+ */
+export function uploadDataset(
+  files: File[],
+  name: string,
+  onProgress: (fraction: number) => void,
+): { promise: Promise<DatasetSchema>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<DatasetSchema>((resolve, reject) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    form.append("name", name);
+    xhr.open("POST", "/api/datasets");
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status === 201) return resolve(xhr.response as DatasetSchema);
+      const detail = xhr.response?.detail;
+      reject(new Error(typeof detail === "string" ? detail : `Upload failed (${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed: the server could not be reached."));
+    xhr.onabort = () => reject(new DOMException("Upload cancelled.", "AbortError"));
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
+export async function deleteDataset(id: string): Promise<void> {
+  const res = await fetch(`/api/datasets/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(await errorMessage(res));
 }
 
 /**
@@ -69,11 +114,7 @@ export async function streamAsk(
     body: JSON.stringify({ question, dataset }),
     signal,
   });
-  if (!res.ok || !res.body) {
-    const body = await res.json().catch(() => null);
-    const detail = typeof body?.detail === "string" ? body.detail : null;
-    throw new Error(detail ?? `The request failed (${res.status}).`);
-  }
+  if (!res.ok || !res.body) throw new Error(await errorMessage(res));
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

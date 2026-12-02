@@ -2,10 +2,11 @@
 
 Ask questions about your own data in plain language — in any language — and get the answer, the SQL behind it, a chart and a short report.
 
-> **Status:** early development. The question → SQL → answer pipeline works end to end locally on a sample database (Northwind). The real UI and file upload are next.
+> **Status:** early development. Works end to end locally: upload your own files or use the Northwind sample, ask in any language, get the answer, chart, table and SQL. Not yet open on the live site (sign-in and daily limits come first).
 
 ## How it works
 
+0. **Import.** CSV/TSV, Excel (.xlsx), Parquet or SQLite files are converted into one DuckDB file per dataset. Each file — and each Excel sheet — becomes a table.
 1. **Profile the data.** Schemy reads the tables and builds a compact summary: column types, null rates, min/max, sample rows and the distinct values of low-cardinality text columns.
 2. **SQL agent.** An LLM gets the question and the summary. It can run exploratory queries, read errors and fix its own SQL, then submits a final query (max 10 steps).
 3. **Report + chart.** One more LLM call turns the result table into a short report and a chart suggestion, written in the language of the question. If the suggestion is invalid, simple rules pick the chart instead.
@@ -24,6 +25,8 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 | 2026-12-01 | Temporary playground page for local testing |
 | 2026-12-02 | Eval tool: scores the agent by comparing result sets with hand-written SQL |
 | 2026-12-02 | Real-question check on Northwind (below) |
+| 2026-12-02 | Question screen: live agent steps, answer, chart / table / SQL tabs, CSV download |
+| 2026-12-02 | File upload: CSV/TSV, Excel, Parquet, SQLite → DuckDB; switch between datasets |
 
 ## Measurements and the decisions they led to
 
@@ -52,9 +55,21 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 - **Every query runs in a sandbox.** Only a single `SELECT`/`WITH` statement is accepted. The database is opened read-only, with file, network and extension access off. Each query is limited to a 10 s timeout, 1000 rows and 256 MB of memory.
 - **Questions are off on the live site for now.** The API key is deliberately not set on Render until sign-in and daily limits exist.
 
+**File upload — 2026-12-02**
+
+- A Turkish-Excel-style CSV (semicolon separated, Windows-1254, decimal comma, CRLF) and a two-sheet Excel file uploaded together became 3 tables with the right types (numbers, dates, Turkish column names). A Turkish question on them returned the same result as a hand-written query.
+- A 15 MB CSV (600,000 rows) uploads and converts in about 2 seconds locally.
+- → **Decision: keep column names as they are** (Turkish letters, spaces, capitals). The agent always quotes names, so they work in SQL, and users see their own column names. Only empty, duplicate (case-insensitive), multi-line or very long names are fixed.
+- → **Decision: detect the file type from its first bytes**, not its extension. Old `.xls` files get a clear "save as .xlsx" message.
+- → **Fix found by real testing:** re-encoding a Windows-1254 CSV in text mode on Windows turned line ends into `\r\r\n` and the CSV could not be read. Unit tests had missed it because their files had no Windows line ends; a regression test now covers it.
+- → **Fix found by real testing:** the Next.js proxy cuts request bodies at 10 MB by default, so larger uploads failed. Raised to 55 MB (50 MB dataset limit + form overhead) with a 2-minute timeout.
+- Limits: 25 MB per file, 50 MB per dataset, 10 files, 30 tables. Uploads are stored under an unguessable 16-character id and the server never lists them; until accounts exist, the browser remembers its own uploads.
+
 **Known limits**
 
 - Ties in "top N" questions: when several rows share the last place, only some of them are shown.
+- CSV numbers written with thousands separators (`1.234,56`) stay as text.
+- Uploads go through the Vercel proxy, which has its own request size limit; the plan is direct upload to storage when uploads open on the live site.
 
 ## Structure
 
