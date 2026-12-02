@@ -115,3 +115,23 @@ def test_pipeline_crash_becomes_an_error_event(
 def test_bad_requests(client: TestClient, body: dict, status: int) -> None:
     app.dependency_overrides[get_llm] = lambda: FakeClient([])
     assert client.post("/ask", json=body).status_code == status
+
+
+def test_dataset_schema_lists_non_empty_tables(client: TestClient, sample: Path) -> None:
+    con = duckdb.connect(str(sample))
+    con.execute("CREATE TABLE empty_table (x INTEGER)")
+    con.close()
+
+    response = client.get("/datasets/northwind")
+    assert response.status_code == 200
+    body = response.json()
+    assert [t["name"] for t in body["tables"]] == ["sales"]
+    assert body["tables"][0]["row_count"] == 2
+    assert body["tables"][0]["columns"] == [
+        {"name": "country", "type": "VARCHAR"},
+        {"name": "amount", "type": "DOUBLE"},
+    ]
+
+
+def test_unknown_dataset_schema_is_404(client: TestClient) -> None:
+    assert client.get("/datasets/nope").status_code == 404

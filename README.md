@@ -1,18 +1,72 @@
 # Schemy
 
-Ask questions about your own data (CSV, Excel, SQLite, Parquet) in any language — get the answer, the chart and the SQL.
+Ask questions about your own data in plain language — in any language — and get the answer, the SQL behind it, a chart and a short report.
+
+> **Status:** early development. The question → SQL → answer pipeline works end to end locally on a sample database (Northwind). The real UI and file upload are next.
+
+## How it works
+
+1. **Profile the data.** Schemy reads the tables and builds a compact summary: column types, null rates, min/max, sample rows and the distinct values of low-cardinality text columns.
+2. **SQL agent.** An LLM gets the question and the summary. It can run exploratory queries, read errors and fix its own SQL, then submits a final query (max 10 steps).
+3. **Report + chart.** One more LLM call turns the result table into a short report and a chart suggestion, written in the language of the question. If the suggestion is invalid, simple rules pick the chart instead.
+4. **Live steps.** Every step is streamed to the browser as it happens (Server-Sent Events).
+
+Nothing in the prompts or code is specific to one dataset: everything the agent knows comes from the data profile.
+
+## Progress log
+
+| Date | Step |
+| --- | --- |
+| 2026-12-01 | Monorepo scaffold (Next.js + FastAPI), deployed to Vercel and Render |
+| 2026-12-01 | Sandboxed DuckDB query engine, SQLite import, Northwind sample dataset |
+| 2026-12-01 | Data profiling and the tool-calling SQL agent (via OpenRouter) |
+| 2026-12-01 | Report + chart step, streaming `/ask` endpoint, same-origin API proxy |
+| 2026-12-01 | Temporary playground page for local testing |
+| 2026-12-02 | Eval tool: scores the agent by comparing result sets with hand-written SQL |
+| 2026-12-02 | Real-question check on Northwind (below) |
+
+## Measurements and the decisions they led to
+
+**Accuracy and cost — 2026-12-02, Northwind, model `anthropic/claude-haiku-5.5`**
+
+| Question | Language | Result |
+| --- | --- | --- |
+| How many orders were shipped to Germany? | Turkish | ✅ 2193 (verified by hand-written SQL) |
+| Top 5 products by revenue | English | ✅ uses price × quantity × (1 − discount) |
+| Revenue per year | German | ✅ notes that 2023 is a partial year |
+| Top 3 customers *this year* | Turkish | ✅ "this year" = 2023, the latest year in the data (see ties below) |
+| Seafood: product count and average price | Turkish | ✅ 12 products, 20.68 (verified) |
+
+- Each question took **2 LLM calls**, **~15.6k input / ~0.4k output tokens**, **~$0.0018** and **4–5 s** for the SQL step. With the report step, a full answer costs about **$0.002** and takes **5–8 s**.
+- → **Decision:** a cheap, fast model is good enough for now. The model will be finalised by comparing 3–4 models with the eval tool.
+- → **Observation:** almost all input tokens are the data profile, which is the same for every question about a dataset. Prompt caching is the obvious next cost cut.
+
+**Decisions from earlier testing**
+
+- **"Today" means the latest date in the data, not the real calendar.** Sample data ends in October 2023; "this year" or "last month" would otherwise return nothing. The agent states the date it used in its assumptions.
+- **SQLite date-time columns are converted to real timestamps on import.** SQLite stores them as text, so date functions failed until they were converted.
+- **The LLM never sees more than 50 result rows.** This keeps cost flat and limits how much user data leaves the server.
+- **One agent plus one structured call, not multi-agent.** Only SQL writing needs a loop. Making report and chart separate agents would add LLM calls, cost, latency and failure points.
+- **The browser calls the API on the same origin (`/api/*` proxied by Vercel).** Direct calls to the Render URL ran into CORS issues and were blocked by ad blockers.
+- **Streaming responses send `Cache-Control: no-transform`.** Without it the proxy buffered the stream and the live steps arrived all at once.
+- **Every query runs in a sandbox.** Only a single `SELECT`/`WITH` statement is accepted. The database is opened read-only, with file, network and extension access off. Each query is limited to a 10 s timeout, 1000 rows and 256 MB of memory.
+- **Questions are off on the live site for now.** The API key is deliberately not set on Render until sign-in and daily limits exist.
+
+**Known limits**
+
+- Ties in "top N" questions: when several rows share the last place, only some of them are shown.
 
 ## Structure
 
 ```
 apps/web   Next.js frontend (Vercel)
-apps/api   FastAPI backend (Render)
-docs/      Plan and architecture notes
+apps/api   FastAPI backend (Render): engine, agent, report, evals
+docs/      Notes
 ```
 
 ## Local development
 
-Requirements: Node.js 20+, [uv](https://docs.astral.sh/uv/).
+Requirements: Node.js 20+, [uv](https://docs.astral.sh/uv/). Put `OPENROUTER_API_KEY` in `apps/api/.env`.
 
 ```bash
 # Backend — http://localhost:8000/health
@@ -20,8 +74,15 @@ cd apps/api
 uv sync
 uv run uvicorn api.main:app --reload
 
-# Frontend — http://localhost:3000
+# Frontend — http://localhost:3000 (temporary test page: /playground)
 cd apps/web
 npm install
 npm run dev
+```
+
+Useful backend commands (from `apps/api`):
+
+```bash
+uv run pytest                                     # tests (fake LLM, no API key needed)
+uv run python scripts/ask.py "Your question"      # ask from the terminal
 ```

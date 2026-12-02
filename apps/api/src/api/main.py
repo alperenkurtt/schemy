@@ -11,7 +11,7 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 from api.config import llm_client, model_name
-from api.pipeline import ask, sample_path
+from api.pipeline import ask, cached_profile, sample_path
 
 logger = logging.getLogger("schemy")
 
@@ -30,6 +30,36 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+def dataset_path(name: str):
+    try:
+        path = sample_path(name)
+    except KeyError:
+        raise HTTPException(404, f"Unknown dataset: {name}") from None
+    if not path.is_file():
+        raise HTTPException(503, "Dataset is not built yet.")
+    return path
+
+
+@app.get("/datasets/{name}")
+def dataset_schema(name: str) -> dict[str, Any]:
+    """Tables and columns of a dataset, for the data panel in the UI."""
+    path = dataset_path(name)
+    profile = cached_profile(path, path.stat().st_mtime)
+    return {
+        "name": name,
+        "tables": [
+            {
+                "name": t.name,
+                "row_count": t.row_count,
+                "columns": [{"name": c.name, "type": c.type} for c in t.columns],
+            }
+            for t in profile.tables
+            # Empty tables carry no answers and only clutter the panel.
+            if t.row_count > 0
+        ],
+    }
 
 
 class AskRequest(BaseModel):
@@ -59,13 +89,7 @@ def sse(events: Iterator[dict[str, Any]]) -> Iterator[str]:
 def ask_question(
     body: AskRequest, client: Annotated[OpenAI, Depends(get_llm)]
 ) -> StreamingResponse:
-    try:
-        path = sample_path(body.dataset)
-    except KeyError:
-        raise HTTPException(404, f"Unknown dataset: {body.dataset}") from None
-    if not path.is_file():
-        raise HTTPException(503, "Dataset is not built yet.")
-
+    path = dataset_path(body.dataset)
     events = ask(body.question.strip(), path, client=client, model=model_name())
     return StreamingResponse(
         sse(events),

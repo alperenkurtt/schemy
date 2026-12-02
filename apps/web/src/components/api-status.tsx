@@ -23,13 +23,13 @@ export function ApiStatus() {
 
   const dot = {
     checking: "bg-yellow-400 animate-pulse",
-    online: "bg-emerald-400",
-    offline: "bg-red-500",
+    online: "bg-good",
+    offline: "bg-bad",
   }[status];
 
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 text-sm text-neutral-400">
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
+    <span className="inline-flex items-center gap-2 text-xs text-faint">
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       {label}
     </span>
   );

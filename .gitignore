@@ -31,3 +31,6 @@ docs/PLAN.md
 
 # Personal notes
 docs/*.txt
+
+# Eval reports
+apps/api/evals/results/
