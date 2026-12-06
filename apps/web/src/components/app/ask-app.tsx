@@ -16,12 +16,41 @@ import { UploadDialog } from "./upload-dialog";
 
 const DEFAULT_DATASET = SAMPLE_DATASETS[0].id;
 
-const NORTHWIND_EXAMPLES = [
-  { lang: "EN", text: "Which 5 products brought in the most revenue?" },
-  { lang: "TR", text: "Bu yıl en çok sipariş veren 3 müşteri kim?" },
-  { lang: "DE", text: "Wie hat sich der Umsatz pro Jahr entwickelt?" },
-  { lang: "TR", text: "Deniz ürünleri kategorisinde kaç ürün var?" },
-];
+type Example = { lang: string; text: string };
+
+/** Credit line required by the data's license (e.g. CC BY 4.0). */
+type Source = { author: string; url?: string; license: string; licenseUrl: string; changes?: string };
+
+const SAMPLE_INFO: Record<string, { description: string; examples: Example[]; source?: Source }> = {
+  northwind: {
+    description: "A sample database of a food trading company — customers, orders, products and employees.",
+    examples: [
+      { lang: "EN", text: "Which 5 products brought in the most revenue?" },
+      { lang: "TR", text: "Bu yıl en çok sipariş veren 3 müşteri kim?" },
+      { lang: "DE", text: "Wie hat sich der Umsatz pro Jahr entwickelt?" },
+      { lang: "TR", text: "Deniz ürünleri kategorisinde kaç ürün var?" },
+    ],
+  },
+  outdoor: {
+    description:
+      "A synthetic online outdoor-gear store, 2024–2026 — customers in 12 countries, orders, payments, shipments and returns.",
+    examples: [
+      { lang: "EN", text: "What is this data about?" },
+      { lang: "TR", text: "Aylık ciro nasıl değişti?" },
+      { lang: "EN", text: "Which product categories are returned most often?" },
+      { lang: "TR", text: "Hangi satış kanalı en çok gelir getiriyor?" },
+    ],
+    source: {
+      author: "GenerateRealData",
+      url: "https://www.kaggle.com/datasets/generaterealdata/synthetic-ecommerce-database",
+      license: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+      changes: "CSV files converted to Parquet",
+    },
+  },
+};
+
+const ASK_HINT = "Ask in any language; you get the answer, a chart and the SQL behind it.";
 
 function uploadExamples(schema: DatasetSchema | null) {
   const first = schema?.tables[0]?.name;
@@ -29,6 +58,27 @@ function uploadExamples(schema: DatasetSchema | null) {
     { lang: "EN", text: "How many rows does each table have?" },
     ...(first ? [{ lang: "EN", text: `Show 10 example rows from ${first}` }] : []),
   ];
+}
+
+function SourceLine({ source }: { source: Source }) {
+  const link = "underline decoration-line underline-offset-2 hover:text-muted";
+  return (
+    <p className="mt-2 text-xs text-faint">
+      Data:{" "}
+      {source.url ? (
+        <a href={source.url} target="_blank" rel="noreferrer" className={link}>
+          {source.author}
+        </a>
+      ) : (
+        source.author
+      )}{" "}
+      ·{" "}
+      <a href={source.licenseUrl} target="_blank" rel="noreferrer" className={link}>
+        {source.license}
+      </a>
+      {source.changes && ` · ${source.changes}`}
+    </p>
+  );
 }
 
 function EmptyState({
@@ -40,18 +90,20 @@ function EmptyState({
   schema: DatasetSchema | null;
   onAsk: (q: string) => void;
 }) {
-  const examples = dataset.sample ? NORTHWIND_EXAMPLES : uploadExamples(schema);
+  const info = SAMPLE_INFO[dataset.id];
+  const examples = info ? info.examples : uploadExamples(schema);
   const rows = schema?.tables.reduce((n, t) => n + t.row_count, 0) ?? 0;
   return (
     <div className="animate-fade-up mx-auto flex max-w-2xl flex-col items-center pt-[12vh] text-center">
       <h1 className="text-3xl font-semibold tracking-tight text-text">Ask {dataset.name} anything</h1>
       <p className="mt-3 max-w-md text-muted">
-        {dataset.sample
-          ? "A sample database of a food trading company — customers, orders, products and employees. Ask in any language; you get the answer, a chart and the SQL behind it."
+        {info
+          ? `${info.description} ${ASK_HINT}`
           : schema
-            ? `${schema.tables.length} ${schema.tables.length === 1 ? "table" : "tables"} · ${formatRowCount(rows)} rows. Ask in any language; you get the answer, a chart and the SQL behind it.`
-            : "Ask in any language; you get the answer, a chart and the SQL behind it."}
+            ? `${schema.tables.length} ${schema.tables.length === 1 ? "table" : "tables"} · ${formatRowCount(rows)} rows. ${ASK_HINT}`
+            : ASK_HINT}
       </p>
+      {info?.source && <SourceLine source={info.source} />}
       {!dataset.sample && schema && (
         <div className="mt-4 flex max-w-xl flex-wrap justify-center gap-1.5">
           {schema.tables.map((t) => (

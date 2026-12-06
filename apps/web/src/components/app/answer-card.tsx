@@ -76,7 +76,7 @@ function Steps({ turn }: { turn: Turn }) {
           className="flex items-center gap-1 text-xs text-faint hover:text-muted"
         >
           <ChevronRight size={12} className={`transition ${expanded ? "rotate-90" : ""}`} />
-          {queries} {queries === 1 ? "query" : "queries"}
+          {queries === 0 ? "No query needed" : `${queries} ${queries === 1 ? "query" : "queries"}`}
           {seconds}
         </button>
       )}

@@ -71,11 +71,14 @@ export function applyEvent(turn: Turn, e: AskEvent): Turn {
       return { ...turn, steps };
     }
     case "answer":
+      // No SQL + a text answer: a question about the dataset itself, answered in words.
+      // No SQL and no answer: the data can't answer the question.
       return {
         ...turn,
         sql: e.data.sql,
         assumptions: e.data.assumptions,
-        unanswerable: e.data.sql === null ? e.data.assumptions : null,
+        summary: e.data.answer ?? turn.summary,
+        unanswerable: e.data.sql === null && !e.data.answer ? e.data.assumptions : null,
       };
     case "result":
       return { ...turn, result: e.data };

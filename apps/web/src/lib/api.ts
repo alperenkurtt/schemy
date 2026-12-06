@@ -31,7 +31,7 @@ export type AskEvent =
   | { event: "sql"; data: { sql: string } }
   | { event: "sql_result"; data: { sql: string; rows: number; truncated: boolean; elapsed_ms: number } }
   | { event: "sql_error"; data: { sql: string; error: string } }
-  | { event: "answer"; data: { sql: string | null; assumptions: string } }
+  | { event: "answer"; data: { sql: string | null; assumptions: string; answer?: string | null } }
   | { event: "result"; data: QueryResult }
   | { event: "report_start"; data: Record<string, never> }
   | { event: "report"; data: { summary: string; chart: ChartSpec; chart_source: string } }

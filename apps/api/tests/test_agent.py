@@ -90,6 +90,17 @@ def test_unanswerable_question(db: Path) -> None:
 
     assert events[-1].type == "answer"
     assert result.sql is None and result.result is None
+    assert result.answer is None
+
+
+def test_question_about_the_dataset_is_answered_in_words(db: Path) -> None:
+    client = FakeClient(
+        [[tool_call("submit_answer", sql=None, assumptions="", answer="Sales by country.")]]
+    )
+    events, result = run(client, db)
+
+    assert events[-1].type == "answer" and events[-1].data["answer"] == "Sales by country."
+    assert result.answer == "Sales by country." and result.result is None
 
 
 def test_gives_up_after_max_steps(db: Path) -> None:

@@ -27,6 +27,7 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 | 2026-12-02 | Real-question check on Northwind (below) |
 | 2026-12-02 | Question screen: live agent steps, answer, chart / table / SQL tabs, CSV download |
 | 2026-12-02 | File upload: CSV/TSV, Excel, Parquet, SQLite → DuckDB; switch between datasets |
+| 2026-12-06 | Answer-language fix, text-only answers for questions about the dataset, second sample dataset (Outdoor Store) |
 
 ## Measurements and the decisions they led to
 
@@ -64,6 +65,13 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 - → **Fix found by real testing:** re-encoding a Windows-1254 CSV in text mode on Windows turned line ends into `\r\r\n` and the CSV could not be read. Unit tests had missed it because their files had no Windows line ends; a regression test now covers it.
 - → **Fix found by real testing:** the Next.js proxy cuts request bodies at 10 MB by default, so larger uploads failed. Raised to 55 MB (50 MB dataset limit + form overhead) with a 2-minute timeout.
 - Limits: 25 MB per file, 50 MB per dataset, 10 files, 30 tables. Uploads are stored under an unguessable 16-character id and the server never lists them; until accounts exist, the browser remembers its own uploads.
+
+**Fixes and decisions — 2026-12-06**
+
+- **The agent names the question's language; the report is written in it.** Before, the model guessed the language itself: an English question about Indian e-commerce data was answered in Russian, every time (temperature 0). Now `submit_answer` starts with a `language` field, judged only from the question, and the report step is told that language.
+- **Questions about the dataset itself need no SQL.** "What is this data about?" used to produce an unrelated query just to have one. The agent can now reply in words from the data profile (`answer`); the UI then shows text only, with no chart, table or SQL tab. One LLM call, about $0.0005.
+- **No invented currencies.** A Turkish question got "1.13 million TL" on USD data. The agent now states the data's currency in its assumptions when there is one, and the report may only name a currency or unit that the result or assumptions contain.
+- **Second sample dataset: Outdoor Store** — a synthetic online outdoor-gear shop (2024–2026, 7 tables, 90k orders) by GenerateRealData on Kaggle (https://www.kaggle.com/datasets/generaterealdata/synthetic-ecommerce-database), licensed CC BY 4.0 (credited on the dataset screen, with the Parquet conversion noted). Chosen over a smaller Indian e-commerce set (unknown original author, 11 % empty rows) and a SaaS set (unrealistic invoice timing). Checked before use: every money total adds up, statuses agree across tables, no orphan rows. Stored as Parquet (6 MB instead of 28 MB of CSV); the SQLite copy was skipped because its dates are text.
 
 **Known limits**
 

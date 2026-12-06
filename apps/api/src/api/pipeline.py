@@ -108,7 +108,7 @@ def ask(
     yield {
         "event": "done",
         "data": {
-            "ok": outcome.result is not None,
+            "ok": outcome.result is not None or outcome.answer is not None,
             "sql": outcome.sql,
             "assumptions": outcome.assumptions,
             "llm_calls": u.llm_calls,

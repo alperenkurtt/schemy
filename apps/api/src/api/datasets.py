@@ -22,7 +22,7 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 SAMPLES_DIR = DATA_DIR / "datasets"
 UPLOADS_DIR = DATA_DIR / "uploads"
 
-SAMPLES = {"northwind": "Northwind"}
+SAMPLES = {"northwind": "Northwind", "outdoor": "Outdoor Store"}
 UPLOAD_ID = re.compile(r"^[0-9a-f]{16}$")
 CHUNK = 1024 * 1024
 
