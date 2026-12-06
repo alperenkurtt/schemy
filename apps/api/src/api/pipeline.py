@@ -93,6 +93,7 @@ def ask(
             client=client,
             model=model,
             usage=outcome.usage,
+            language=outcome.language,
         )
         yield {
             "event": "report",

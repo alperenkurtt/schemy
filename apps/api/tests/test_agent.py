@@ -39,6 +39,7 @@ def test_explore_then_answer(db: Path) -> None:
             [
                 tool_call(
                     "submit_answer",
+                    language="Turkish",
                     sql="SELECT sum(amount) AS total FROM sales WHERE country = 'Germany'",
                     assumptions="Almanya = Germany",
                 )
@@ -50,6 +51,7 @@ def test_explore_then_answer(db: Path) -> None:
     assert [e.type for e in events] == ["sql", "sql_result", "answer"]
     assert result.result is not None and result.result.rows == [(15.0,)]
     assert result.assumptions == "Almanya = Germany"
+    assert result.language == "Turkish"
     assert result.usage.llm_calls == 2
     assert result.usage.cost_usd == pytest.approx(0.002)
 

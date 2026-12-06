@@ -89,6 +89,17 @@ def test_report_uses_llm_summary_and_chart() -> None:
     assert usage.llm_calls == 1
 
 
+def test_report_is_told_the_answer_language() -> None:
+    # The question's language comes from the agent, so English data questions are
+    # never answered in another language the model guessed from the data.
+    reply = tool_call("write_report", summary="ok", chart={"type": "table", "x": None, "y": []})
+    client = FakeClient([[reply]])
+    usage = Usage()
+    write_report("q", "", BY_COUNTRY, client=client, model="fake", usage=usage, language="English")
+
+    assert "Answer language: English" in client.requests[0]["messages"][1]["content"]
+
+
 def test_bad_chart_falls_back_to_rules_but_keeps_summary() -> None:
     client = FakeClient(
         [[tool_call("write_report", summary="Rising.", chart={"type": "pie", "x": "m", "y": []})]]
