@@ -25,10 +25,8 @@ const SAMPLE_INFO: Record<string, { description: string; examples: Example[]; so
   northwind: {
     description: "A sample database of a food trading company — customers, orders, products and employees.",
     examples: [
+      { lang: "EN", text: "What is this data about?" },
       { lang: "EN", text: "Which 5 products brought in the most revenue?" },
-      { lang: "TR", text: "Bu yıl en çok sipariş veren 3 müşteri kim?" },
-      { lang: "DE", text: "Wie hat sich der Umsatz pro Jahr entwickelt?" },
-      { lang: "TR", text: "Deniz ürünleri kategorisinde kaç ürün var?" },
     ],
   },
   outdoor: {
@@ -36,9 +34,7 @@ const SAMPLE_INFO: Record<string, { description: string; examples: Example[]; so
       "A synthetic online outdoor-gear store, 2024–2026 — customers in 12 countries, orders, payments, shipments and returns.",
     examples: [
       { lang: "EN", text: "What is this data about?" },
-      { lang: "TR", text: "Aylık ciro nasıl değişti?" },
-      { lang: "EN", text: "Which product categories are returned most often?" },
-      { lang: "TR", text: "Hangi satış kanalı en çok gelir getiriyor?" },
+      { lang: "EN", text: "How did monthly revenue change?" },
     ],
     source: {
       author: "GenerateRealData",

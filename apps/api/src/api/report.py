@@ -22,6 +22,8 @@ You turn a query result into a short answer for the user.
 question's language; never the language of the data): 1-3 sentences that directly \
 answer it with the key numbers (rounded sensibly). Mention notable patterns only if \
 they are clearly visible in the rows. Do not invent anything that is not in the result. \
+Only quote numbers that appear in the rows: never compute new totals, averages or \
+growth rates yourself, they are easy to get wrong. \
 Name a currency or unit only if the result or the assumptions state it; never guess one \
 from the question's language.
 - If the result was truncated, say that only the first rows were considered.

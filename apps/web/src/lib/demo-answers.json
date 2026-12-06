@@ -1,0 +1,440 @@
+{
+ "model": "anthropic/claude-haiku-5.5",
+ "recorded_at": "2026-12-06T17:13:55+00:00",
+ "answers": [
+  {
+   "dataset": "northwind",
+   "question": "What is this data about?",
+   "events": [
+    {
+     "event": "start",
+     "data": {
+      "model": "anthropic/claude-haiku-5.5"
+     }
+    },
+    {
+     "event": "answer",
+     "data": {
+      "sql": null,
+      "assumptions": "The question asks what the dataset is about, which the dataset description already answers, so no query was run.",
+      "answer": "This is a classic northwind-style trading database for a food and beverage wholesaler. It covers customers, employees, suppliers, shippers, products grouped into 8 categories (such as Beverages, Condiments, Seafood and Dairy Products), and sales orders with their line items (about 609,000 order details across roughly 16,300 orders). Orders are dated from July 2012 to October 2023, and the tables also include territories and regions."
+     }
+    },
+    {
+     "event": "done",
+     "data": {
+      "ok": true,
+      "sql": null,
+      "assumptions": "The question asks what the dataset is about, which the dataset description already answers, so no query was run.",
+      "llm_calls": 1,
+      "prompt_tokens": 7908,
+      "completion_tokens": 535,
+      "cost_usd": 0.001058,
+      "elapsed_ms": 3235
+     }
+    }
+   ]
+  },
+  {
+   "dataset": "northwind",
+   "question": "Which 5 products brought in the most revenue?",
+   "events": [
+    {
+     "event": "start",
+     "data": {
+      "model": "anthropic/claude-haiku-5.5"
+     }
+    },
+    {
+     "event": "sql",
+     "data": {
+      "sql": "SELECT p.\"ProductName\", ROUND(SUM(od.\"UnitPrice\" * od.\"Quantity\" * (1 - od.\"Discount\")), 2) AS revenue FROM \"Order Details\" od JOIN \"Products\" p ON p.\"ProductID\" = od.\"ProductID\" GROUP BY p.\"ProductName\" ORDER BY revenue DESC LIMIT 5"
+     }
+    },
+    {
+     "event": "sql_result",
+     "data": {
+      "sql": "SELECT p.\"ProductName\", ROUND(SUM(od.\"UnitPrice\" * od.\"Quantity\" * (1 - od.\"Discount\")), 2) AS revenue FROM \"Order Details\" od JOIN \"Products\" p ON p.\"ProductID\" = od.\"ProductID\" GROUP BY p.\"ProductName\" ORDER BY revenue DESC LIMIT 5",
+      "rows": 5,
+      "truncated": false,
+      "elapsed_ms": 12
+     }
+    },
+    {
+     "event": "answer",
+     "data": {
+      "sql": "SELECT p.\"ProductName\", ROUND(SUM(od.\"UnitPrice\" * od.\"Quantity\" * (1 - od.\"Discount\")), 2) AS revenue FROM \"Order Details\" od JOIN \"Products\" p ON p.\"ProductID\" = od.\"ProductID\" GROUP BY p.\"ProductName\" ORDER BY revenue DESC LIMIT 5",
+      "assumptions": "Revenue is calculated as UnitPrice × Quantity × (1 − Discount) from the Order Details table, summed over all orders for each product. The currency is not stated in the data. All dates are included."
+     }
+    },
+    {
+     "event": "result",
+     "data": {
+      "columns": [
+       "ProductName",
+       "revenue"
+      ],
+      "column_types": [
+       "VARCHAR",
+       "DOUBLE"
+      ],
+      "rows": [
+       [
+        "Côte de Blaye",
+        53265895.23
+       ],
+       [
+        "Thüringer Rostbratwurst",
+        24623469.23
+       ],
+       [
+        "Mishi Kobe Niku",
+        19423037.5
+       ],
+       [
+        "Sir Rodney's Marmalade",
+        16653807.36
+       ],
+       [
+        "Carnarvon Tigers",
+        12604671.88
+       ]
+      ],
+      "truncated": false,
+      "elapsed_ms": 12
+     }
+    },
+    {
+     "event": "report_start",
+     "data": {}
+    },
+    {
+     "event": "report",
+     "data": {
+      "summary": "The top 5 products by revenue are Côte de Blaye (53,265,895.23), Thüringer Rostbratwurst (24,623,469.23), Mishi Kobe Niku (19,423,037.5), Sir Rodney's Marmalade (16,653,807.36), and Carnarvon Tigers (12,604,671.88). Currency is not stated in the data. Côte de Blaye stands out with revenue well above the other four.",
+      "chart": {
+       "type": "bar",
+       "x": "ProductName",
+       "y": [
+        "revenue"
+       ],
+       "title": "Top 5 products by revenue"
+      },
+      "chart_source": "llm"
+     }
+    },
+    {
+     "event": "done",
+     "data": {
+      "ok": true,
+      "sql": "SELECT p.\"ProductName\", ROUND(SUM(od.\"UnitPrice\" * od.\"Quantity\" * (1 - od.\"Discount\")), 2) AS revenue FROM \"Order Details\" od JOIN \"Products\" p ON p.\"ProductID\" = od.\"ProductID\" GROUP BY p.\"ProductName\" ORDER BY revenue DESC LIMIT 5",
+      "assumptions": "Revenue is calculated as UnitPrice × Quantity × (1 − Discount) from the Order Details table, summed over all orders for each product. The currency is not stated in the data. All dates are included.",
+      "llm_calls": 3,
+      "prompt_tokens": 17308,
+      "completion_tokens": 675,
+      "cost_usd": 0.002068,
+      "elapsed_ms": 3940
+     }
+    }
+   ]
+  },
+  {
+   "dataset": "outdoor",
+   "question": "What is this data about?",
+   "events": [
+    {
+     "event": "start",
+     "data": {
+      "model": "anthropic/claude-haiku-5.5"
+     }
+    },
+    {
+     "event": "answer",
+     "data": {
+      "sql": null,
+      "assumptions": "The question asks about the dataset itself, so it is answered from the dataset description without running SQL.",
+      "answer": "This is an online retail dataset for an outdoor and camping equipment seller. It covers 26,000 customers across 12 countries, 90,000 orders (2024 to 2026) with their line items, payments, shipments and product returns, plus a catalog of 1,500 products in categories such as tents, sleeping bags, cooking, footwear and navigation. Orders come through web, app, store and marketplace channels, and all amounts are in USD."
+     }
+    },
+    {
+     "event": "done",
+     "data": {
+      "ok": true,
+      "sql": null,
+      "assumptions": "The question asks about the dataset itself, so it is answered from the dataset description without running SQL.",
+      "llm_calls": 1,
+      "prompt_tokens": 4577,
+      "completion_tokens": 276,
+      "cost_usd": 0.000596,
+      "elapsed_ms": 1911
+     }
+    }
+   ]
+  },
+  {
+   "dataset": "outdoor",
+   "question": "How did monthly revenue change?",
+   "events": [
+    {
+     "event": "start",
+     "data": {
+      "model": "anthropic/claude-haiku-5.5"
+     }
+    },
+    {
+     "event": "sql",
+     "data": {
+      "sql": "SELECT strftime(date_trunc('month', order_date), '%Y-%m') AS month, ROUND(SUM(total_amount), 2) AS revenue, COUNT(*) AS orders FROM orders WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 1"
+     }
+    },
+    {
+     "event": "sql_result",
+     "data": {
+      "sql": "SELECT strftime(date_trunc('month', order_date), '%Y-%m') AS month, ROUND(SUM(total_amount), 2) AS revenue, COUNT(*) AS orders FROM orders WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 1",
+      "rows": 33,
+      "truncated": false,
+      "elapsed_ms": 13
+     }
+    },
+    {
+     "event": "sql",
+     "data": {
+      "sql": "SELECT MIN(order_date), MAX(order_date) FROM orders"
+     }
+    },
+    {
+     "event": "sql_result",
+     "data": {
+      "sql": "SELECT MIN(order_date), MAX(order_date) FROM orders",
+      "rows": 1,
+      "truncated": false,
+      "elapsed_ms": 4
+     }
+    },
+    {
+     "event": "answer",
+     "data": {
+      "sql": "SELECT strftime(date_trunc('month', order_date), '%Y-%m') AS month, ROUND(SUM(total_amount), 2) AS revenue, COUNT(*) AS orders FROM orders WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 1",
+      "assumptions": "Monthly revenue is the sum of total_amount per order month from orders (January 2024 to September 2026), excluding cancelled orders. Amounts are in USD, as stated in the currency column."
+     }
+    },
+    {
+     "event": "result",
+     "data": {
+      "columns": [
+       "month",
+       "revenue",
+       "orders"
+      ],
+      "column_types": [
+       "VARCHAR",
+       "DOUBLE",
+       "BIGINT"
+      ],
+      "rows": [
+       [
+        "2024-01",
+        1130956.37,
+        1956
+       ],
+       [
+        "2024-02",
+        971562.31,
+        1774
+       ],
+       [
+        "2024-03",
+        1114181.45,
+        1880
+       ],
+       [
+        "2024-04",
+        1094484.01,
+        1857
+       ],
+       [
+        "2024-05",
+        1061563.61,
+        1934
+       ],
+       [
+        "2024-06",
+        1050848.03,
+        1804
+       ],
+       [
+        "2024-07",
+        1085871.53,
+        1889
+       ],
+       [
+        "2024-08",
+        1086564.02,
+        1910
+       ],
+       [
+        "2024-09",
+        1074365.95,
+        1846
+       ],
+       [
+        "2024-10",
+        1053467.82,
+        1903
+       ],
+       [
+        "2024-11",
+        2131902.72,
+        3746
+       ],
+       [
+        "2024-12",
+        2093719.11,
+        3707
+       ],
+       [
+        "2025-01",
+        1405217.65,
+        2391
+       ],
+       [
+        "2025-02",
+        1233489.15,
+        2156
+       ],
+       [
+        "2025-03",
+        1400987.12,
+        2454
+       ],
+       [
+        "2025-04",
+        1280988.19,
+        2248
+       ],
+       [
+        "2025-05",
+        1360950.16,
+        2342
+       ],
+       [
+        "2025-06",
+        1332468.2,
+        2311
+       ],
+       [
+        "2025-07",
+        1329500.39,
+        2377
+       ],
+       [
+        "2025-08",
+        1381404.64,
+        2457
+       ],
+       [
+        "2025-09",
+        1333711.67,
+        2343
+       ],
+       [
+        "2025-10",
+        1310776.34,
+        2258
+       ],
+       [
+        "2025-11",
+        2646687.26,
+        4593
+       ],
+       [
+        "2025-12",
+        2581669.19,
+        4553
+       ],
+       [
+        "2026-01",
+        1687095.68,
+        2935
+       ],
+       [
+        "2026-02",
+        1454499.65,
+        2591
+       ],
+       [
+        "2026-03",
+        1599238.82,
+        2853
+       ],
+       [
+        "2026-04",
+        1625711.53,
+        2809
+       ],
+       [
+        "2026-05",
+        1714728.64,
+        2901
+       ],
+       [
+        "2026-06",
+        1580233.99,
+        2821
+       ],
+       [
+        "2026-07",
+        1726108.04,
+        3002
+       ],
+       [
+        "2026-08",
+        1670722.03,
+        2903
+       ],
+       [
+        "2026-09",
+        1443509.07,
+        2659
+       ]
+      ],
+      "truncated": false,
+      "elapsed_ms": 12
+     }
+    },
+    {
+     "event": "report_start",
+     "data": {}
+    },
+    {
+     "event": "report",
+     "data": {
+      "summary": "Monthly revenue rose from about $1.13M in January 2024 to about $1.44M in September 2026, with a clear spike every November and December (e.g., $2.13M in November 2024 and $2.65M in November 2025) and higher levels in each subsequent year. Between spikes, monthly revenue stayed in a fairly stable range, roughly $0.97M–$1.73M across the period.",
+      "chart": {
+       "type": "line",
+       "x": "month",
+       "y": [
+        "revenue"
+       ],
+       "title": "Monthly revenue (USD), Jan 2024 – Sep 2026"
+      },
+      "chart_source": "llm"
+     }
+    },
+    {
+     "event": "done",
+     "data": {
+      "ok": true,
+      "sql": "SELECT strftime(date_trunc('month', order_date), '%Y-%m') AS month, ROUND(SUM(total_amount), 2) AS revenue, COUNT(*) AS orders FROM orders WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 1",
+      "assumptions": "Monthly revenue is the sum of total_amount per order month from orders (January 2024 to September 2026), excluding cancelled orders. Amounts are in USD, as stated in the currency column.",
+      "llm_calls": 3,
+      "prompt_tokens": 11533,
+      "completion_tokens": 692,
+      "cost_usd": 0.001499,
+      "elapsed_ms": 4119
+     }
+    }
+   ]
+  }
+ ]
+}
