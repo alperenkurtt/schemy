@@ -1,29 +1,28 @@
 "use client";
 
-import { ArrowUp, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Square } from "lucide-react";
+import { useState } from "react";
 
 const MAX_LENGTH = 500;
 
+/** The pill-shaped question field: large on the home view, compact for follow-ups. */
 export function Composer({
   busy,
   onAsk,
   onStop,
+  placeholder,
+  size = "large",
+  autoFocus = false,
 }: {
   busy: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
+  placeholder: string;
+  size?: "large" | "compact";
+  autoFocus?: boolean;
 }) {
   const [value, setValue] = useState("");
-  const ref = useRef<HTMLTextAreaElement>(null);
-
-  // Grow with the text, up to a few lines.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [value]);
+  const large = size === "large";
 
   function submit() {
     const q = value.trim();
@@ -38,31 +37,27 @@ export function Composer({
         e.preventDefault();
         submit();
       }}
-      className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-2 shadow-lg shadow-black/10 focus-within:border-accent/60"
+      className={`relative w-full ${large ? "" : "rounded-full shadow-[0_10px_40px_rgb(0_0_0/0.08)]"}`}
     >
-      <textarea
-        ref={ref}
-        rows={1}
-        autoFocus
+      <input
+        autoFocus={autoFocus}
         value={value}
         maxLength={MAX_LENGTH}
         onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submit();
-          }
-        }}
-        placeholder="Ask a question about your data — in any language"
+        placeholder={placeholder}
         aria-label="Question"
-        className="min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] text-text outline-none placeholder:text-faint"
+        className={`w-full rounded-full border border-line pl-6 text-text outline-none transition placeholder:text-faint focus:border-line-strong ${
+          large
+            ? "h-16 bg-elevated pr-16 text-[17px] focus:bg-surface focus:shadow-[0_10px_40px_rgb(0_0_0/0.07)]"
+            : "h-14 bg-surface pr-14 text-[15px]"
+        }`}
       />
       {busy ? (
         <button
           type="button"
           onClick={onStop}
           aria-label="Stop"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-elevated text-text hover:bg-hover"
+          className={`absolute top-2 right-2 grid place-items-center rounded-full bg-hover text-text ${large ? "h-12 w-12" : "h-10 w-10"}`}
         >
           <Square size={14} fill="currentColor" />
         </button>
@@ -71,9 +66,11 @@ export function Composer({
           type="submit"
           aria-label="Ask"
           disabled={!value.trim()}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:opacity-90 disabled:opacity-30"
+          className={`absolute top-2 right-2 grid place-items-center rounded-full bg-ink text-ink-fg transition hover:opacity-85 disabled:opacity-25 ${
+            large ? "h-12 w-12" : "h-10 w-10"
+          }`}
         >
-          <ArrowUp size={16} />
+          <ArrowRight size={large ? 20 : 18} />
         </button>
       )}
     </form>

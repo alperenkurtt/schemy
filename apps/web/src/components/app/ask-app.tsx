@@ -1,147 +1,37 @@
 "use client";
 
-import { ArrowUpRight, Plus } from "lucide-react";
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
 import { deleteDataset, getDatasetSchema, NotFoundError, streamAsk, type DatasetSchema } from "@/lib/api";
-import { formatRowCount } from "@/lib/format";
 import { loadUploads, SAMPLE_DATASETS, saveUploads, type DatasetRef } from "@/lib/my-datasets";
 import { applyEvent, newTurn, type Turn } from "@/lib/turn";
 import { AnswerCard } from "./answer-card";
 import { Composer } from "./composer";
+import { Home } from "./home";
 import { Sidebar } from "./sidebar";
 import { UploadDialog } from "./upload-dialog";
 
 const DEFAULT_DATASET = SAMPLE_DATASETS[0].id;
 
-type Example = { lang: string; text: string };
-
-/** Credit line required by the data's license (e.g. CC BY 4.0). */
-type Source = { author: string; url?: string; license: string; licenseUrl: string; changes?: string };
-
-const SAMPLE_INFO: Record<string, { description: string; examples: Example[]; source?: Source }> = {
-  northwind: {
-    description: "A sample database of a food trading company — customers, orders, products and employees.",
-    examples: [
-      { lang: "EN", text: "What is this data about?" },
-      { lang: "EN", text: "Which 5 products brought in the most revenue?" },
-    ],
-  },
-  outdoor: {
-    description:
-      "A synthetic online outdoor-gear store, 2024–2026 — customers in 12 countries, orders, payments, shipments and returns.",
-    examples: [
-      { lang: "EN", text: "What is this data about?" },
-      { lang: "EN", text: "How did monthly revenue change?" },
-    ],
-    source: {
-      author: "GenerateRealData",
-      url: "https://www.kaggle.com/datasets/generaterealdata/synthetic-ecommerce-database",
-      license: "CC BY 4.0",
-      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
-      changes: "CSV files converted to Parquet",
-    },
-  },
-};
-
-const ASK_HINT = "Ask in any language; you get the answer, a chart and the SQL behind it.";
-
-function uploadExamples(schema: DatasetSchema | null) {
-  const first = schema?.tables[0]?.name;
-  return [
-    { lang: "EN", text: "How many rows does each table have?" },
-    ...(first ? [{ lang: "EN", text: `Show 10 example rows from ${first}` }] : []),
-  ];
-}
-
-function SourceLine({ source }: { source: Source }) {
-  const link = "underline decoration-line underline-offset-2 hover:text-muted";
-  return (
-    <p className="mt-2 text-xs text-faint">
-      Data:{" "}
-      {source.url ? (
-        <a href={source.url} target="_blank" rel="noreferrer" className={link}>
-          {source.author}
-        </a>
-      ) : (
-        source.author
-      )}{" "}
-      ·{" "}
-      <a href={source.licenseUrl} target="_blank" rel="noreferrer" className={link}>
-        {source.license}
-      </a>
-      {source.changes && ` · ${source.changes}`}
-    </p>
-  );
-}
-
-function EmptyState({
-  dataset,
-  schema,
-  onAsk,
-}: {
-  dataset: DatasetRef;
-  schema: DatasetSchema | null;
-  onAsk: (q: string) => void;
-}) {
-  const info = SAMPLE_INFO[dataset.id];
-  const examples = info ? info.examples : uploadExamples(schema);
-  const rows = schema?.tables.reduce((n, t) => n + t.row_count, 0) ?? 0;
-  return (
-    <div className="animate-fade-up mx-auto flex max-w-2xl flex-col items-center pt-[12vh] text-center">
-      <h1 className="text-3xl font-semibold tracking-tight text-text">Ask {dataset.name} anything</h1>
-      <p className="mt-3 max-w-md text-muted">
-        {info
-          ? `${info.description} ${ASK_HINT}`
-          : schema
-            ? `${schema.tables.length} ${schema.tables.length === 1 ? "table" : "tables"} · ${formatRowCount(rows)} rows. ${ASK_HINT}`
-            : ASK_HINT}
-      </p>
-      {info?.source && <SourceLine source={info.source} />}
-      {!dataset.sample && schema && (
-        <div className="mt-4 flex max-w-xl flex-wrap justify-center gap-1.5">
-          {schema.tables.map((t) => (
-            <span key={t.name} className="rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-muted">
-              {t.name}
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
-        {examples.map((ex) => (
-          <button
-            key={ex.text}
-            type="button"
-            onClick={() => onAsk(ex.text)}
-            className="group flex items-start gap-3 rounded-lg border border-line bg-surface p-3 text-left text-sm text-muted transition hover:border-line-strong hover:text-text"
-          >
-            <span className="mt-0.5 rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-faint">
-              {ex.lang}
-            </span>
-            <span className="flex-1">{ex.text}</span>
-            <ArrowUpRight size={14} className="mt-0.5 text-faint opacity-0 transition group-hover:opacity-100" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+type View = "home" | "answers";
 
 export function AskApp() {
   const [uploads, setUploads] = useState<DatasetRef[]>([]);
   const [activeId, setActiveId] = useState(DEFAULT_DATASET);
+  const [view, setView] = useState<View>("home");
   const [schemas, setSchemas] = useState<Record<string, DatasetSchema>>({});
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
   const [showUpload, setShowUpload] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const requested = useRef(new Set<string>());
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const datasets = [...SAMPLE_DATASETS, ...uploads];
+  const datasets = useMemo(() => [...SAMPLE_DATASETS, ...uploads], [uploads]);
   const active = datasets.find((d) => d.id === activeId) ?? SAMPLE_DATASETS[0];
-  const schema = schemas[active.id] ?? null;
   const turns = turnsBy[active.id] ?? [];
   const busy = Object.values(turnsBy).some((ts) => ts.at(-1)?.status === "running");
 
@@ -160,27 +50,26 @@ export function AskApp() {
     setActiveId((current) => (current === id ? DEFAULT_DATASET : current));
   }, []);
 
-  // Load the active dataset's tables (once per dataset).
+  // Load the active dataset's tables once (an upload's example question uses the first table).
   useEffect(() => {
-    if (schemas[active.id]) return;
-    const ctrl = new AbortController();
+    if (requested.current.has(active.id)) return;
+    requested.current.add(active.id);
     setSchemaError(null);
-    getDatasetSchema(active.id, ctrl.signal)
+    getDatasetSchema(active.id)
       .then((s) => setSchemas((all) => ({ ...all, [s.id]: s })))
       .catch((e) => {
-        if (e.name === "AbortError") return;
+        requested.current.delete(active.id);
         // An upload the server no longer has (deleted or expired): drop it from the list.
         if (e instanceof NotFoundError && !active.sample) forget(active.id);
-        else setSchemaError("Could not load the tables.");
+        else setSchemaError("Could not reach the server.");
       });
-    return () => ctrl.abort();
-  }, [active.id, active.sample, schemas, forget]);
+  }, [active.id, active.sample, forget]);
 
   // Follow the newest answer as it streams in.
   const last = turns.at(-1);
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns.length, last?.steps.length, last?.result, last?.summary]);
+    if (view === "answers") bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [view, turns.length, last?.steps.length, last?.result, last?.summary]);
 
   async function ask(question: string) {
     if (busy) return;
@@ -192,6 +81,7 @@ export function AskApp() {
         [datasetId]: (all[datasetId] ?? []).map((t) => (t.id === turn.id ? fn(t) : t)),
       }));
     setTurnsBy((all) => ({ ...all, [datasetId]: [...(all[datasetId] ?? []), turn] }));
+    setView("answers");
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -220,6 +110,7 @@ export function AskApp() {
 
   function uploaded(s: DatasetSchema) {
     const ref = { id: s.id, name: s.name, sample: false };
+    requested.current.add(s.id);
     setUploads((list) => {
       const next = [...list, ref];
       saveUploads(next);
@@ -227,31 +118,56 @@ export function AskApp() {
     });
     setSchemas((all) => ({ ...all, [s.id]: s }));
     setActiveId(s.id);
+    setView("home");
     setShowUpload(false);
   }
 
+  function goHome() {
+    setView("home");
+    scrollRef.current?.scrollTo({ top: 0 });
+  }
+
+  function select(id: string) {
+    setActiveId(id);
+    setView("home");
+  }
+
+  const stop = () => abortRef.current?.abort();
+  const showingAnswers = view === "answers" && turns.length > 0;
+
+  // Newest questions first, across all datasets.
+  const recent = Object.entries(turnsBy)
+    .flatMap(([datasetId, ts]) => ts.map((turn) => ({ datasetId, turn })))
+    .reverse()
+    .slice(0, 12);
+
   return (
-    <div className="flex h-dvh">
+    <div className="flex h-dvh bg-elevated">
       <Sidebar
         datasets={datasets}
         activeId={active.id}
-        schema={schema}
-        schemaError={schemaError}
-        onSelect={setActiveId}
+        recent={recent}
+        onHome={goHome}
+        onSelect={select}
         onDelete={remove}
         onUpload={() => setShowUpload(true)}
+        onRecent={(id) => {
+          setActiveId(id);
+          setView("answers");
+        }}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
-          <Link href="/">
+      <main className="flex min-w-0 flex-1 flex-col md:py-3.5 md:pr-3.5">
+        {/* Small screens: no sidebar, so the dataset picker sits on top. */}
+        <header className="flex h-14 shrink-0 items-center gap-3 px-4 md:hidden">
+          <button type="button" onClick={goHome} aria-label="Home">
             <Logo />
-          </Link>
+          </button>
           <select
             value={active.id}
-            onChange={(e) => setActiveId(e.target.value)}
+            onChange={(e) => select(e.target.value)}
             aria-label="Dataset"
-            className="ml-auto max-w-40 truncate rounded-md border border-line bg-surface px-2 py-1 text-sm text-text"
+            className="ml-auto max-w-44 truncate rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-text"
           >
             {datasets.map((d) => (
               <option key={d.id} value={d.id}>
@@ -263,34 +179,51 @@ export function AskApp() {
             type="button"
             aria-label="Upload your data"
             onClick={() => setShowUpload(true)}
-            className="rounded-md border border-line p-1.5 text-muted"
+            className="grid h-8 w-8 place-items-center rounded-full bg-ink text-ink-fg"
           >
-            <Plus size={14} />
+            <Plus size={15} />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-4 py-8">
-            {turns.length === 0 ? (
-              <EmptyState dataset={active} schema={schema} onAsk={ask} />
-            ) : (
-              <div className="space-y-12">
-                {turns.map((t) => (
-                  <AnswerCard key={t.id} turn={t} />
-                ))}
+        <div
+          ref={scrollRef}
+          className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface md:rounded-[20px] md:border md:border-line"
+        >
+          {showingAnswers ? (
+            <>
+              <div className="mx-auto w-full max-w-4xl flex-1 px-6 pt-6 pb-16 sm:px-10">
+                <button
+                  type="button"
+                  onClick={goHome}
+                  className="inline-flex items-center gap-1.5 py-2 text-sm text-muted hover:text-text"
+                >
+                  <ArrowLeft size={15} /> {active.name}
+                </button>
+                <div className="mt-6 space-y-20">
+                  {turns.map((t) => (
+                    <AnswerCard key={t.id} turn={t} />
+                  ))}
+                </div>
+                <div ref={bottomRef} />
               </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-        </div>
-
-        <div className="shrink-0 px-4 pb-4">
-          <div className="mx-auto w-full max-w-3xl">
-            <Composer busy={busy} onAsk={ask} onStop={() => abortRef.current?.abort()} />
-            <p className="mt-2 text-center text-[11px] text-faint">
-              Only the schema, a data profile and at most 50 result rows are sent to the language model.
-            </p>
-          </div>
+              <div className="sticky bottom-0 bg-gradient-to-t from-surface from-40% to-transparent px-6 pt-10 pb-6">
+                <div className="mx-auto max-w-2xl">
+                  <Composer busy={busy} onAsk={ask} onStop={stop} placeholder="Ask a follow-up…" size="compact" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <Home
+              active={active}
+              schema={schemas[active.id]}
+              schemaError={schemaError}
+              answers={turns.length}
+              busy={busy}
+              onAsk={ask}
+              onStop={stop}
+              onShowAnswers={() => setView("answers")}
+            />
+          )}
         </div>
       </main>
 

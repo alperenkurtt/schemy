@@ -7,8 +7,8 @@ export type DatasetRef = { id: string; name: string; sample: boolean };
 const KEY = "schemy.datasets.v1";
 
 export const SAMPLE_DATASETS: DatasetRef[] = [
-  { id: "northwind", name: "Northwind", sample: true },
   { id: "outdoor", name: "Outdoor Store", sample: true },
+  { id: "northwind", name: "Northwind", sample: true },
 ];
 
 export function loadUploads(): DatasetRef[] {
