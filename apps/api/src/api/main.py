@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 from pydantic import BaseModel, Field
 
 from api import datasets
@@ -37,8 +37,8 @@ def health() -> dict[str, str]:
 
 
 def features_enabled() -> bool:
-    # No key = asking and uploading are switched off. Until sign-in and daily
-    # limits exist (stage 4), the key is only set locally, never on the public server.
+    # No key = asking and uploading are switched off. There is no sign-in: the only
+    # spend guard on the public server is the credit limit on its OpenRouter key.
     return bool(os.getenv("OPENROUTER_API_KEY"))
 
 
@@ -112,13 +112,29 @@ def get_llm() -> OpenAI:
     return llm_client()
 
 
+GENERIC_ERROR = "Something went wrong while answering. Please try again."
+
+# OpenRouter answers 402 when the key's credit limit is used up and 429 when
+# requests come too fast; both deserve a clearer message than the generic one.
+PROVIDER_ERRORS = {
+    402: "The demo has used up its question budget for now. Please try again later.",
+    429: "Too many questions at once. Please wait a moment and try again.",
+}
+
+
+def error_message(exc: Exception) -> str:
+    if isinstance(exc, APIStatusError):
+        return PROVIDER_ERRORS.get(exc.status_code, GENERIC_ERROR)
+    return GENERIC_ERROR
+
+
 def sse(events: Iterator[dict[str, Any]]) -> Iterator[str]:
     try:
         for e in events:
             yield f"event: {e['event']}\ndata: {json.dumps(e['data'], ensure_ascii=False)}\n\n"
-    except Exception:
+    except Exception as exc:
         logger.exception("ask pipeline failed")
-        data = json.dumps({"message": "Something went wrong while answering. Please try again."})
+        data = json.dumps({"message": error_message(exc)})
         yield f"event: error\ndata: {data}\n\n"
 
 

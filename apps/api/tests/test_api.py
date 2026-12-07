@@ -2,8 +2,10 @@ import json
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from openai import APIStatusError
 
 from api import datasets, main
 from api.main import app, get_llm
@@ -102,6 +104,30 @@ def test_pipeline_crash_becomes_an_error_event(
     events = parse_sse(client.post("/ask", json={"question": "q"}).text)
     assert events[-1][0] == "error"
     assert "secret" not in events[-1][1]["message"]
+
+
+@pytest.mark.parametrize(
+    ("status", "words"),
+    [(402, "budget"), (429, "Too many"), (500, "Something went wrong")],
+)
+def test_provider_errors_get_a_clear_message(
+    client: TestClient, sample: Path, monkeypatch: pytest.MonkeyPatch, status: int, words: str
+) -> None:
+    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    error = APIStatusError(
+        "provider said no", response=httpx.Response(status, request=request), body=None
+    )
+
+    def refuse(*_, **__):
+        yield {"event": "start", "data": {}}
+        raise error
+
+    monkeypatch.setattr(main, "ask", refuse)
+    app.dependency_overrides[get_llm] = lambda: FakeClient([])
+
+    events = parse_sse(client.post("/ask", json={"question": "q"}).text)
+    assert events[-1][0] == "error"
+    assert words in events[-1][1]["message"]
 
 
 @pytest.mark.parametrize(
