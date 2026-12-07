@@ -7,7 +7,6 @@ import { ApiStatus } from "@/components/api-status";
 import { Logo } from "@/components/logo";
 import type { DatasetRef } from "@/lib/my-datasets";
 import { SAMPLE_INFO, UPLOAD_TONE } from "@/lib/samples";
-import type { Turn } from "@/lib/turn";
 
 function DatasetItem({
   dataset,
@@ -63,6 +62,7 @@ export function Sidebar({
   datasets,
   activeId,
   recent,
+  currentChat,
   onHome,
   onSelect,
   onDelete,
@@ -71,12 +71,13 @@ export function Sidebar({
 }: {
   datasets: DatasetRef[];
   activeId: string;
-  recent: { datasetId: string; turn: Turn }[];
+  recent: { id: string; title: string }[];
+  currentChat: string | null;
   onHome: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onUpload: () => void;
-  onRecent: (datasetId: string) => void;
+  onRecent: (chatId: string) => void;
 }) {
   return (
     <aside className="hidden w-64 shrink-0 flex-col px-3.5 pt-5 pb-4 md:flex">
@@ -108,14 +109,16 @@ export function Sidebar({
         <>
           <div className="px-2.5 pt-6 pb-1.5 text-xs text-faint">Recent</div>
           <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-            {recent.map(({ datasetId, turn }) => (
-              <li key={turn.id}>
+            {recent.map(({ id, title }) => (
+              <li key={id}>
                 <button
                   type="button"
-                  onClick={() => onRecent(datasetId)}
-                  className="w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[13px] text-muted transition hover:bg-hover hover:text-text"
+                  onClick={() => onRecent(id)}
+                  className={`w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[13px] transition hover:bg-hover hover:text-text ${
+                    id === currentChat ? "bg-hover text-text" : "text-muted"
+                  }`}
                 >
-                  {turn.question}
+                  {title}
                 </button>
               </li>
             ))}

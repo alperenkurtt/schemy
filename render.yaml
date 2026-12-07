@@ -12,4 +12,4 @@ services:
     autoDeploy: true
     envVars:
       - key: ALLOWED_ORIGINS
-        sync: false # set in the Render dashboard, e.g. https://schemy.vercel.app
+        sync: false # set in the Render dashboard, e.g. https://schemy.alperenkurt.dev

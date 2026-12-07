@@ -2,7 +2,9 @@
 
 Ask questions about your own data in plain language — in any language — and get the answer, the SQL behind it, a chart and a short report.
 
-> **Status:** early development. Works end to end locally: upload your own files or use the Northwind sample, ask in any language, get the answer, chart, table and SQL. Not yet open on the live site (sign-in and daily limits come first).
+**Live:** https://schemy.alperenkurt.dev
+
+> **Status:** early development. Works end to end: upload your own files or use a sample dataset (Outdoor Store, Northwind), ask in any language, get the answer, chart, table and SQL. No sign-in: anyone can ask. Live on the site.
 
 ## How it works
 
@@ -28,6 +30,8 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 | 2026-12-02 | Question screen: live agent steps, answer, chart / table / SQL tabs, CSV download |
 | 2026-12-02 | File upload: CSV/TSV, Excel, Parquet, SQLite → DuckDB; switch between datasets |
 | 2026-12-06 | Answer-language fix, text-only answers for questions about the dataset, second sample dataset (Outdoor Store) |
+| 2026-12-06 | Light redesign: one start screen with a large question field, datasets in a sidebar; sign-in dropped from the plan |
+| 2026-12-07 | Asking opened on the live site; follow-up questions grouped into chats; own domain: schemy.alperenkurt.dev |
 
 ## Measurements and the decisions they led to
 
@@ -54,7 +58,7 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 - **The browser calls the API on the same origin (`/api/*` proxied by Vercel).** Direct calls to the Render URL ran into CORS issues and were blocked by ad blockers.
 - **Streaming responses send `Cache-Control: no-transform`.** Without it the proxy buffered the stream and the live steps arrived all at once.
 - **Every query runs in a sandbox.** Only a single `SELECT`/`WITH` statement is accepted. The database is opened read-only, with file, network and extension access off. Each query is limited to a 10 s timeout, 1000 rows and 256 MB of memory.
-- **Questions are off on the live site for now.** The API key is deliberately not set on Render until sign-in and daily limits exist.
+- ~~**Questions are off on the live site for now.**~~ Replaced on 2026-12-06 by "no sign-in" (below).
 
 **File upload — 2026-12-02**
 
@@ -73,13 +77,17 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 - **No invented currencies.** A Turkish question got "1.13 million TL" on USD data. The agent now states the data's currency in its assumptions when there is one, and the report may only name a currency or unit that the result or assumptions contain.
 - **Second sample dataset: Outdoor Store** — a synthetic online outdoor-gear shop (2024–2026, 7 tables, 90k orders) by GenerateRealData on Kaggle (https://www.kaggle.com/datasets/generaterealdata/synthetic-ecommerce-database), licensed CC BY 4.0 (credited on the dataset screen, with the Parquet conversion noted). Chosen over a smaller Indian e-commerce set (unknown original author, 11 % empty rows) and a SaaS set (unrealistic invoice timing). Checked before use: every money total adds up, statuses agree across tables, no orphan rows. Stored as Parquet (6 MB instead of 28 MB of CSV); the SQLite copy was skipped because its dates are text.
 - **No saved demo answers.** Pre-recording the example questions was tried and dropped: a question costs about $0.002, so visitors see the model answer live instead.
+- **No sign-in, no per-user limits.** The plan had GitHub/Google sign-in and 10 questions a day per user. Dropped: a question costs about $0.002, and accounts would add a database, an auth provider and a login wall in front of a portfolio demo. The only spend guard is a credit limit on the OpenRouter key used on Render. Per-IP and daily totals were considered and left out for now; they can be added if the key limit is ever hit. When the limit is reached, the answer area says the demo's question budget is used up instead of showing a generic error.
+- **Light, minimal design.** One light theme instead of dark-first. The start screen is just a headline, a large question field and two example questions; datasets, uploads and recent questions sit in a sidebar (hidden on phones, replaced by a picker). Answers show the question, small pills (queries, time, cost), the text answer and a Chart / Table / SQL panel. The table/column panel was removed to cut text; "What is this data about?" answers that need instead.
 - **The report may only quote numbers from the rows.** A test answer to "How did monthly revenue change?" said the 2024 and 2025 monthly averages were $1.4M and $1.7M; the real values are $1.25M and $1.47M. The model had computed averages in its head. It is now told never to compute new totals, averages or growth rates itself.
 
 **Known limits**
 
 - Ties in "top N" questions: when several rows share the last place, only some of them are shown.
 - CSV numbers written with thousands separators (`1.234,56`) stay as text.
-- Uploads go through the Vercel proxy, which has its own request size limit; the plan is direct upload to storage when uploads open on the live site.
+- Uploads go through the Vercel proxy, which has its own request size limit.
+- Uploads live on the Render server's disk, which the free plan wipes on every restart or deploy: an uploaded dataset can disappear after a few hours. The browser then drops it from its list.
+- The answer language and the "no invented numbers" rules are prompt instructions: they fixed every case tested, but the model can still slip.
 
 ## Structure
 
@@ -97,9 +105,10 @@ Requirements: Node.js 20+, [uv](https://docs.astral.sh/uv/). Put `OPENROUTER_API
 # Backend — http://localhost:8000/health
 cd apps/api
 uv sync
+uv run python scripts/build_samples.py   # sample datasets -> data/datasets/*.duckdb (once)
 uv run uvicorn api.main:app --reload
 
-# Frontend — http://localhost:3000 (temporary test page: /playground)
+# Frontend — http://localhost:3000
 cd apps/web
 npm install
 npm run dev

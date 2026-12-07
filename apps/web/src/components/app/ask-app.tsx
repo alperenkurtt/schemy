@@ -15,15 +15,17 @@ import { UploadDialog } from "./upload-dialog";
 
 const DEFAULT_DATASET = SAMPLE_DATASETS[0].id;
 
-type View = "home" | "answers";
+/** One chat: the first question starts it, follow-ups are added to it. */
+type Chat = { id: string; datasetId: string; turns: Turn[] };
 
 export function AskApp() {
   const [uploads, setUploads] = useState<DatasetRef[]>([]);
   const [activeId, setActiveId] = useState(DEFAULT_DATASET);
-  const [view, setView] = useState<View>("home");
+  // null = the start screen; asking there opens a new chat.
+  const [chatId, setChatId] = useState<string | null>(null);
   const [schemas, setSchemas] = useState<Record<string, DatasetSchema>>({});
   const [schemaError, setSchemaError] = useState<string | null>(null);
-  const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
+  const [chats, setChats] = useState<Chat[]>([]);
   const [showUpload, setShowUpload] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const requested = useRef(new Set<string>());
@@ -32,8 +34,9 @@ export function AskApp() {
 
   const datasets = useMemo(() => [...SAMPLE_DATASETS, ...uploads], [uploads]);
   const active = datasets.find((d) => d.id === activeId) ?? SAMPLE_DATASETS[0];
-  const turns = turnsBy[active.id] ?? [];
-  const busy = Object.values(turnsBy).some((ts) => ts.at(-1)?.status === "running");
+  const chat = chats.find((c) => c.id === chatId) ?? null;
+  const turns = chat?.turns ?? [];
+  const busy = chats.some((c) => c.turns.at(-1)?.status === "running");
 
   // localStorage only exists in the browser, so the list is read after mounting.
   useEffect(() => setUploads(loadUploads()), []);
@@ -44,9 +47,8 @@ export function AskApp() {
       saveUploads(next);
       return next;
     });
-    const without = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id));
-    setTurnsBy(without);
-    setSchemas(without);
+    setChats((all) => all.filter((c) => c.datasetId !== id));
+    setSchemas((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)));
     setActiveId((current) => (current === id ? DEFAULT_DATASET : current));
   }, []);
 
@@ -68,20 +70,24 @@ export function AskApp() {
   // Follow the newest answer as it streams in.
   const last = turns.at(-1);
   useEffect(() => {
-    if (view === "answers") bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [view, turns.length, last?.steps.length, last?.result, last?.summary]);
+    if (chatId) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chatId, turns.length, last?.steps.length, last?.result, last?.summary]);
 
   async function ask(question: string) {
     if (busy) return;
-    const datasetId = active.id;
+    const datasetId = chat?.datasetId ?? active.id;
+    const id = chat?.id ?? crypto.randomUUID();
     const turn = newTurn(question);
     const update = (fn: (t: Turn) => Turn) =>
-      setTurnsBy((all) => ({
-        ...all,
-        [datasetId]: (all[datasetId] ?? []).map((t) => (t.id === turn.id ? fn(t) : t)),
-      }));
-    setTurnsBy((all) => ({ ...all, [datasetId]: [...(all[datasetId] ?? []), turn] }));
-    setView("answers");
+      setChats((all) =>
+        all.map((c) => (c.id === id ? { ...c, turns: c.turns.map((t) => (t.id === turn.id ? fn(t) : t)) } : c)),
+      );
+    setChats((all) =>
+      all.some((c) => c.id === id)
+        ? all.map((c) => (c.id === id ? { ...c, turns: [...c.turns, turn] } : c))
+        : [...all, { id, datasetId, turns: [turn] }],
+    );
+    setChatId(id);
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -118,28 +124,33 @@ export function AskApp() {
     });
     setSchemas((all) => ({ ...all, [s.id]: s }));
     setActiveId(s.id);
-    setView("home");
+    setChatId(null);
     setShowUpload(false);
   }
 
   function goHome() {
-    setView("home");
+    setChatId(null);
     scrollRef.current?.scrollTo({ top: 0 });
   }
 
   function select(id: string) {
     setActiveId(id);
-    setView("home");
+    setChatId(null);
+  }
+
+  function open(c: Chat) {
+    setActiveId(c.datasetId);
+    setChatId(c.id);
   }
 
   const stop = () => abortRef.current?.abort();
-  const showingAnswers = view === "answers" && turns.length > 0;
+  const showingAnswers = turns.length > 0;
 
-  // Newest questions first, across all datasets.
-  const recent = Object.entries(turnsBy)
-    .flatMap(([datasetId, ts]) => ts.map((turn) => ({ datasetId, turn })))
+  // Newest chats first, across all datasets; each is named after its first question.
+  const recent = chats
+    .slice(-12)
     .reverse()
-    .slice(0, 12);
+    .map((c) => ({ id: c.id, title: c.turns[0].question }));
 
   return (
     <div className="flex h-dvh bg-elevated">
@@ -147,13 +158,14 @@ export function AskApp() {
         datasets={datasets}
         activeId={active.id}
         recent={recent}
+        currentChat={chatId}
         onHome={goHome}
         onSelect={select}
         onDelete={remove}
         onUpload={() => setShowUpload(true)}
         onRecent={(id) => {
-          setActiveId(id);
-          setView("answers");
+          const c = chats.find((x) => x.id === id);
+          if (c) open(c);
         }}
       />
 
@@ -217,11 +229,9 @@ export function AskApp() {
               active={active}
               schema={schemas[active.id]}
               schemaError={schemaError}
-              answers={turns.length}
               busy={busy}
               onAsk={ask}
               onStop={stop}
-              onShowAnswers={() => setView("answers")}
             />
           )}
         </div>

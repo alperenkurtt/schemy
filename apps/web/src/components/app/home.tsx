@@ -1,7 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
-
 import type { DatasetSchema } from "@/lib/api";
 import type { DatasetRef } from "@/lib/my-datasets";
 import { SAMPLE_INFO, uploadExamples, type Source } from "@/lib/samples";
@@ -33,20 +31,16 @@ export function Home({
   active,
   schema,
   schemaError,
-  answers,
   busy,
   onAsk,
   onStop,
-  onShowAnswers,
 }: {
   active: DatasetRef;
   schema: DatasetSchema | undefined;
   schemaError: string | null;
-  answers: number;
   busy: boolean;
   onAsk: (q: string) => void;
   onStop: () => void;
-  onShowAnswers: () => void;
 }) {
   const info = SAMPLE_INFO[active.id];
   const examples = info ? info.examples : uploadExamples(schema?.tables[0]?.name);
@@ -79,15 +73,6 @@ export function Home({
             {ex.text}
           </button>
         ))}
-        {answers > 0 && (
-          <button
-            type="button"
-            onClick={onShowAnswers}
-            className="inline-flex items-center gap-1.5 rounded-full bg-elevated px-4 py-2 text-sm text-text transition hover:bg-hover"
-          >
-            {answers} {answers === 1 ? "answer" : "answers"} <ArrowRight size={14} />
-          </button>
-        )}
       </div>
       {info?.source && <SourceLine source={info.source} />}
       {schemaError && <p className="mt-4 text-sm text-bad">{schemaError}</p>}
