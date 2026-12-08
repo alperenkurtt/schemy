@@ -1,0 +1,512 @@
+# Eval cases for the Outdoor Store sample (see src/api/evals.py for the format).
+# Data ends 2026-09-29, so "this year" = 2026 and "last month" = August 2026.
+# Where a question is about time buckets, the gold query returns only the values,
+# so any way of writing the month or year (1, '2026-01', a date) still matches.
+
+# --- easy: one table ---------------------------------------------------------
+
+[[case]]
+id = "order-count"
+question = "Toplam kaç sipariş var?"
+tags = ["easy", "count", "tr"]
+sql = '''
+SELECT count(*) FROM orders
+'''
+
+[[case]]
+id = "customers-per-country"
+question = "How many customers are there in each country?"
+tags = ["easy", "group", "en"]
+sql = '''
+SELECT country, count(*) FROM customers GROUP BY country
+'''
+
+[[case]]
+id = "failed-payments"
+question = "Kaç ödeme başarısız oldu?"
+tags = ["easy", "count", "tr"]
+sql = '''
+SELECT count(*) FROM payments WHERE status = 'failed'
+'''
+
+[[case]]
+id = "payments-per-method"
+question = "Wie viele Zahlungen gab es pro Zahlungsmethode?"
+tags = ["easy", "group", "de"]
+sql = '''
+SELECT method, count(*) FROM payments GROUP BY method
+'''
+
+[[case]]
+id = "inactive-products"
+question = "Satıştan kaldırılmış kaç ürün var?"
+tags = ["easy", "count", "meaning", "tr"]
+sql = '''
+SELECT count(*) FROM products WHERE is_active = 0
+'''
+
+[[case]]
+id = "avg-price-per-category"
+question = "Her kategoride ortalama ürün fiyatı nedir?"
+tags = ["easy", "group", "tr"]
+sql = '''
+SELECT category, avg(unit_price) FROM products GROUP BY category
+'''
+
+[[case]]
+id = "top-return-reason"
+question = "En sık iade sebebi nedir?"
+tags = ["easy", "top-n", "tr"]
+top = true
+sql = '''
+SELECT reason FROM returns GROUP BY reason ORDER BY count(*) DESC LIMIT 1
+'''
+
+# --- medium: dates, filters, averages -----------------------------------------
+
+[[case]]
+id = "orders-per-channel-2025"
+question = "Wie viele Bestellungen gab es 2025 pro Kanal?"
+tags = ["medium", "dates", "group", "de"]
+sql = '''
+SELECT channel, count(*) FROM orders
+WHERE year(order_date) = 2025
+GROUP BY channel
+'''
+
+[[case]]
+id = "revenue-per-year"
+question = "What was the sum of order totals per year, excluding cancelled orders?"
+tags = ["medium", "dates", "group", "en"]
+sql = '''
+SELECT sum(total_amount) FROM orders
+WHERE status <> 'cancelled'
+GROUP BY year(order_date)
+'''
+
+[[case]]
+id = "avg-order-value-per-channel"
+question = "¿Cuál es el valor medio del pedido por canal?"
+tags = ["medium", "group", "es"]
+sql = '''
+SELECT channel, avg(total_amount) FROM orders GROUP BY channel
+'''
+
+[[case]]
+id = "discount-total-2025"
+question = "¿Cuánto descuento se dio en total en todos los pedidos de 2025?"
+tags = ["medium", "dates", "es"]
+sql = '''
+SELECT sum(discount_amount) FROM orders WHERE year(order_date) = 2025
+'''
+
+[[case]]
+id = "orders-per-month-this-year"
+question = "Bu yıl her ay kaç sipariş geldi?"
+tags = ["medium", "dates", "relative-date", "tr"]
+sql = '''
+SELECT count(*) FROM orders
+WHERE year(order_date) = 2026
+GROUP BY month(order_date)
+'''
+
+[[case]]
+id = "orders-last-month"
+question = "Geçen ay kaç sipariş verildi?"
+tags = ["medium", "dates", "relative-date", "tr"]
+sql = '''
+SELECT count(*) FROM orders
+WHERE order_date >= DATE '2026-08-01' AND order_date < DATE '2026-09-01'
+'''
+
+[[case]]
+id = "avg-delivery-days-per-carrier"
+question = "What is the average delivery time in days for each carrier?"
+tags = ["medium", "dates", "group", "en"]
+sql = '''
+SELECT carrier, avg(date_diff('day', shipped_at, delivered_at)) FROM shipments
+WHERE delivered_at IS NOT NULL
+GROUP BY carrier
+'''
+
+[[case]]
+id = "top-uk-city"
+question = "Birleşik Krallık'ta en çok müşterisi olan şehir hangisi?"
+tags = ["medium", "top-n", "meaning", "tr"]
+top = true
+sql = '''
+SELECT city FROM customers WHERE country = 'United Kingdom'
+GROUP BY city ORDER BY count(*) DESC LIMIT 1
+'''
+
+[[case]]
+id = "avg-units-per-order"
+question = "On average, how many units are in an order?"
+tags = ["medium", "aggregate", "en"]
+sql = '''
+SELECT sum(quantity) / count(DISTINCT order_id) FROM order_items
+'''
+
+# --- hard: joins, anti-joins, several steps ------------------------------------
+
+[[case]]
+id = "top5-products-by-quantity"
+question = "Across all orders, which 5 products have the highest total quantity ordered?"
+tags = ["hard", "join", "top-n", "en"]
+top = true
+sql = '''
+SELECT p.product_name FROM order_items oi JOIN products p USING (product_id)
+GROUP BY p.product_name ORDER BY sum(oi.quantity) DESC LIMIT 5
+'''
+
+[[case]]
+id = "top-country-by-spend"
+question = "İptal edilenler hariç, hangi ülkenin müşterileri en çok harcama yaptı?"
+tags = ["hard", "join", "top-n", "tr"]
+top = true
+sql = '''
+SELECT c.country FROM orders o JOIN customers c USING (customer_id)
+WHERE o.status <> 'cancelled'
+GROUP BY c.country ORDER BY sum(o.total_amount) DESC LIMIT 1
+'''
+
+[[case]]
+id = "avg-order-per-loyalty-tier"
+question = "What is the average order total for each loyalty tier?"
+tags = ["hard", "join", "group", "en"]
+sql = '''
+SELECT c.loyalty_tier, avg(o.total_amount) FROM orders o JOIN customers c USING (customer_id)
+GROUP BY c.loyalty_tier
+'''
+
+[[case]]
+id = "returns-per-category"
+question = "Kategori başına kaç iade talebi var?"
+tags = ["hard", "join", "group", "tr"]
+sql = '''
+SELECT p.category, count(*) FROM returns r
+JOIN order_items oi USING (order_item_id)
+JOIN products p USING (product_id)
+GROUP BY p.category
+'''
+
+[[case]]
+id = "customers-no-order-this-year"
+question = "Bu yıl hiç sipariş vermemiş kaç müşteri var?"
+tags = ["hard", "anti-join", "relative-date", "tr"]
+sql = '''
+SELECT count(*) FROM customers c
+WHERE NOT EXISTS (
+  SELECT 1 FROM orders o
+  WHERE o.customer_id = c.customer_id AND o.order_date >= DATE '2026-01-01'
+)
+'''
+
+[[case]]
+id = "customers-over-5-orders"
+question = "Wie viele Kunden haben mehr als 5 Bestellungen aufgegeben?"
+tags = ["hard", "subquery", "de"]
+sql = '''
+SELECT count(*) FROM (
+  SELECT customer_id FROM orders GROUP BY customer_id HAVING count(*) > 5
+)
+'''
+
+[[case]]
+id = "orders-without-shipment"
+question = "How many orders have no shipment record?"
+tags = ["hard", "anti-join", "en"]
+sql = '''
+SELECT count(*) FROM orders o
+WHERE NOT EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.order_id)
+'''
+
+[[case]]
+id = "top3-brands-by-gross-profit"
+question = "Teslim edilen siparişlerde brüt kârı en yüksek 3 marka hangisi?"
+tags = ["hard", "join", "top-n", "tr"]
+top = true
+sql = '''
+SELECT p.brand FROM order_items oi
+JOIN orders o USING (order_id)
+JOIN products p USING (product_id)
+WHERE o.status = 'delivered'
+GROUP BY p.brand
+ORDER BY sum(oi.line_total - oi.quantity * p.unit_cost) DESC LIMIT 3
+'''
+
+[[case]]
+id = "refunds-per-reason-2025"
+question = "How much money was refunded per return reason in 2025, counting only returns with status refunded?"
+tags = ["hard", "dates", "group", "en"]
+sql = '''
+SELECT reason, sum(refund_amount) FROM returns
+WHERE status = 'refunded' AND year(requested_at) = 2025
+GROUP BY reason
+'''
+
+# --- set 2 (2026-12-08): harder questions -------------------------------------
+# Growth and shares, window functions, per-group winners, wording that must be
+# mapped to values ("platin", "Kanada"), and two definitions that only one reading
+# of the question fits ("distinct products" vs order lines, sales margin vs list
+# price margin). Weekday/hour/month answers compare the count only, so any way of
+# naming the day or month matches.
+
+[[case]]
+id = "orders-change-2025-vs-2024"
+question = "2025'te sipariş sayısı 2024'e göre yüzde kaç değişti?"
+tags = ["set2", "growth", "dates", "tr"]
+percent = true
+tolerance = 0.05
+sql = '''
+SELECT (count(*) FILTER (WHERE year(order_date) = 2025) - count(*) FILTER (WHERE year(order_date) = 2024))
+       * 100.0 / count(*) FILTER (WHERE year(order_date) = 2024)
+FROM orders
+'''
+
+[[case]]
+id = "best-seller-per-category"
+question = "Across all orders, what is the best-selling product by units in each category?"
+tags = ["set2", "per-group-top", "join", "en"]
+sql = '''
+SELECT category, product_name FROM (
+  SELECT p.category, p.product_name,
+         row_number() OVER (PARTITION BY p.category ORDER BY sum(oi.quantity) DESC) AS rn
+  FROM order_items oi JOIN products p USING (product_id)
+  GROUP BY p.category, p.product_name
+) WHERE rn = 1
+'''
+
+[[case]]
+id = "busiest-weekday"
+question = "Haftanın hangi günü en çok sipariş geliyor?"
+tags = ["set2", "dates", "top-n", "tr"]
+top = true
+sql = '''
+SELECT count(*) FROM orders GROUP BY dayofweek(order_date) ORDER BY count(*) DESC LIMIT 1
+'''
+
+[[case]]
+id = "busiest-hour"
+question = "Zu welcher Stunde des Tages gehen die meisten Bestellungen ein?"
+tags = ["set2", "dates", "top-n", "de"]
+top = true
+sql = '''
+SELECT count(*) FROM orders GROUP BY hour(order_date) ORDER BY count(*) DESC LIMIT 1
+'''
+
+[[case]]
+id = "median-order-total"
+question = "What is the median order total?"
+tags = ["set2", "aggregate", "en"]
+sql = '''
+SELECT median(total_amount) FROM orders
+'''
+
+[[case]]
+id = "highest-return-rate-category"
+question = "Satılan ürünlere göre iade oranı en yüksek kategori hangisi?"
+tags = ["set2", "ratio", "join", "top-n", "tr"]
+top = true
+sql = '''
+SELECT p.category FROM order_items oi
+JOIN products p USING (product_id)
+LEFT JOIN returns r USING (order_item_id)
+GROUP BY p.category ORDER BY count(r.return_id) * 1.0 / count(*) DESC LIMIT 1
+'''
+
+[[case]]
+id = "first-order-in-2025"
+question = "How many customers placed their first order in 2025?"
+tags = ["set2", "cohort", "dates", "en"]
+sql = '''
+SELECT count(*) FROM (
+  SELECT customer_id FROM orders GROUP BY customer_id HAVING year(min(order_date)) = 2025
+)
+'''
+
+[[case]]
+id = "top3-customers-by-spend"
+question = "Welche 3 Kunden (Kunden-ID) haben ohne stornierte Bestellungen insgesamt am meisten ausgegeben?"
+tags = ["set2", "top-n", "de"]
+top = true
+sql = '''
+SELECT customer_id FROM orders WHERE status <> 'cancelled'
+GROUP BY customer_id ORDER BY sum(total_amount) DESC LIMIT 3
+'''
+
+[[case]]
+id = "slow-deliveries"
+question = "Kargoya verildikten sonra 7 günden uzun sürede teslim edilen kaç gönderi var?"
+tags = ["set2", "dates", "tr"]
+sql = '''
+SELECT count(*) FROM shipments WHERE date_diff('day', shipped_at, delivered_at) > 7
+'''
+
+[[case]]
+id = "marketing-opt-in-per-country"
+question = "¿Qué porcentaje de clientes acepta recibir marketing en cada país?"
+tags = ["set2", "ratio", "group", "es"]
+percent = true
+tolerance = 0.05
+sql = '''
+SELECT country, avg(marketing_opt_in) * 100 FROM customers GROUP BY country
+'''
+
+[[case]]
+id = "revenue-change-q1-to-q2-2026"
+question = "By how many dollars did the sum of order totals, excluding cancelled orders, change from Q1 2026 to Q2 2026?"
+tags = ["set2", "growth", "dates", "en"]
+sql = '''
+SELECT sum(total_amount) FILTER (WHERE quarter(order_date) = 2)
+     - sum(total_amount) FILTER (WHERE quarter(order_date) = 1)
+FROM orders WHERE status <> 'cancelled' AND year(order_date) = 2026
+'''
+
+[[case]]
+id = "busiest-month-last-year"
+question = "Geçen yıl en çok sipariş hangi ayda geldi?"
+tags = ["set2", "dates", "relative-date", "top-n", "tr"]
+top = true
+sql = '''
+SELECT count(*) FROM orders WHERE year(order_date) = 2025
+GROUP BY month(order_date) ORDER BY count(*) DESC LIMIT 1
+'''
+
+[[case]]
+id = "this-month-vs-last-year"
+question = "Bu ay, geçen yılın aynı ayına göre kaç sipariş fazla ya da eksik?"
+tags = ["set2", "growth", "relative-date", "tr"]
+sql = '''
+SELECT count(*) FILTER (WHERE year(order_date) = 2026) - count(*) FILTER (WHERE year(order_date) = 2025)
+FROM orders WHERE month(order_date) = 9
+'''
+
+[[case]]
+id = "products-never-returned"
+question = "How many products have never been returned?"
+tags = ["set2", "anti-join", "en"]
+sql = '''
+SELECT count(*) FROM products p
+WHERE NOT EXISTS (
+  SELECT 1 FROM order_items oi JOIN returns r USING (order_item_id)
+  WHERE oi.product_id = p.product_id
+)
+'''
+
+[[case]]
+id = "days-signup-to-first-order"
+question = "Wie viele Tage vergehen im Durchschnitt zwischen der Registrierung und der ersten Bestellung eines Kunden?"
+tags = ["set2", "cohort", "dates", "join", "de"]
+tolerance = 1.0
+sql = '''
+SELECT avg(date_diff('day', c.signup_date, f.first_order)) FROM customers c
+JOIN (SELECT customer_id, min(order_date) AS first_order FROM orders GROUP BY customer_id) f
+  USING (customer_id)
+'''
+
+[[case]]
+id = "klarna-share-of-payments"
+question = "Ödemelerin yüzde kaçı Klarna ile yapıldı?"
+tags = ["set2", "ratio", "tr"]
+percent = true
+tolerance = 0.05
+sql = '''
+SELECT avg((method = 'klarna')::INT) * 100 FROM payments
+'''
+
+[[case]]
+id = "canada-platinum-orders"
+question = "Kanada'daki platin üyeler toplam kaç sipariş verdi?"
+tags = ["set2", "meaning", "join", "tr"]
+sql = '''
+SELECT count(*) FROM orders o JOIN customers c USING (customer_id)
+WHERE c.country = 'Canada' AND c.loyalty_tier = 'platinum'
+'''
+
+[[case]]
+id = "countries-above-average-order"
+question = "Which countries have an average order total above the overall average order total?"
+tags = ["set2", "subquery", "join", "en"]
+sql = '''
+SELECT c.country FROM orders o JOIN customers c USING (customer_id)
+GROUP BY c.country HAVING avg(o.total_amount) > (SELECT avg(total_amount) FROM orders)
+'''
+
+[[case]]
+id = "distinct-products-per-order"
+question = "¿Cuántos productos distintos tiene un pedido de media?"
+tags = ["set2", "aggregate", "definition", "es"]
+sql = '''
+SELECT avg(n) FROM (SELECT count(DISTINCT product_id) AS n FROM order_items GROUP BY order_id)
+'''
+
+[[case]]
+id = "highest-margin-category"
+question = "Satışlara göre brüt kâr marjı en yüksek kategori hangisi?"
+tags = ["set2", "ratio", "join", "top-n", "definition", "tr"]
+top = true
+sql = '''
+SELECT p.category FROM order_items oi JOIN products p USING (product_id)
+GROUP BY p.category
+ORDER BY sum(oi.line_total - oi.quantity * p.unit_cost) / sum(oi.line_total) DESC LIMIT 1
+'''
+
+[[case]]
+id = "largest-monthly-increase-2025"
+question = "Which month of 2025 had the largest increase in order count compared with the previous month, and by how much?"
+tags = ["set2", "window", "growth", "top-n", "en"]
+top = true
+sql = '''
+WITH m AS (SELECT date_trunc('month', order_date) AS month, count(*) AS n FROM orders GROUP BY 1)
+SELECT n - lag(n) OVER (ORDER BY month) AS increase FROM m
+QUALIFY year(month) = 2025
+ORDER BY increase DESC NULLS LAST LIMIT 1
+'''
+
+[[case]]
+id = "free-shipping-share"
+question = "Siparişlerin yüzde kaçında kargo ücretsizdi?"
+tags = ["set2", "ratio", "tr"]
+percent = true
+tolerance = 0.05
+sql = '''
+SELECT avg((shipping_fee = 0)::INT) * 100 FROM orders
+'''
+
+[[case]]
+id = "heaviest-order"
+question = "Which order has the highest total weight?"
+tags = ["set2", "join", "top-n", "en"]
+top = true
+sql = '''
+SELECT oi.order_id FROM order_items oi JOIN products p USING (product_id)
+GROUP BY oi.order_id ORDER BY sum(oi.quantity * p.weight_kg) DESC LIMIT 1
+'''
+
+[[case]]
+id = "highest-cancellation-rate-channel"
+question = "Welcher Vertriebskanal hat die höchste Stornoquote?"
+tags = ["set2", "ratio", "top-n", "de"]
+top = true
+sql = '''
+SELECT channel FROM orders GROUP BY channel
+ORDER BY avg((status = 'cancelled')::INT) DESC LIMIT 1
+'''
+
+[[case]]
+id = "days-between-first-and-second-order"
+question = "Müşterilerin ilk ve ikinci siparişi arasında ortalama kaç gün geçiyor?"
+tags = ["set2", "window", "dates", "tr"]
+tolerance = 1.0
+sql = '''
+SELECT avg(date_diff('day', first_order, second_order)) FROM (
+  SELECT customer_id,
+         min(order_date) AS first_order,
+         min(order_date) FILTER (WHERE rn = 2) AS second_order
+  FROM (SELECT customer_id, order_date,
+               row_number() OVER (PARTITION BY customer_id ORDER BY order_date) AS rn
+        FROM orders)
+  GROUP BY customer_id
+) WHERE second_order IS NOT NULL
+'''

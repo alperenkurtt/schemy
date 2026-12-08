@@ -32,6 +32,7 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 | 2026-12-06 | Answer-language fix, text-only answers for questions about the dataset, second sample dataset (Outdoor Store) |
 | 2026-12-06 | Light redesign: one start screen with a large question field, datasets in a sidebar; sign-in dropped from the plan |
 | 2026-12-07 | Asking opened on the live site; follow-up questions grouped into chats; own domain: schemy.alperenkurt.dev |
+| 2026-12-08 | 50 eval questions for Outdoor Store; four cheap models compared (below) |
 
 ## Measurements and the decisions they led to
 
@@ -80,6 +81,28 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 - **No sign-in, no per-user limits.** The plan had GitHub/Google sign-in and 10 questions a day per user. Dropped: a question costs about $0.002, and accounts would add a database, an auth provider and a login wall in front of a portfolio demo. The only spend guard is a credit limit on the OpenRouter key used on Render. Per-IP and daily totals were considered and left out for now; they can be added if the key limit is ever hit. When the limit is reached, the answer area says the demo's question budget is used up instead of showing a generic error.
 - **Light, minimal design.** One light theme instead of dark-first. The start screen is just a headline, a large question field and two example questions; datasets, uploads and recent questions sit in a sidebar (hidden on phones, replaced by a picker). Answers show the question, small pills (queries, time, cost), the text answer and a Chart / Table / SQL panel. The table/column panel was removed to cut text; "What is this data about?" answers that need instead.
 - **The report may only quote numbers from the rows.** A test answer to "How did monthly revenue change?" said the 2024 and 2025 monthly averages were $1.4M and $1.7M; the real values are $1.25M and $1.47M. The model had computed averages in its head. It is now told never to compute new totals, averages or growth rates itself.
+
+**Model comparison — 2026-12-08, Outdoor Store, 50 questions**
+
+50 questions with hand-written gold SQL (`apps/api/evals/outdoor.toml`), in Turkish, English, German and Spanish:
+
+- **Set 1 (25):** 7 easy, 9 medium, 9 hard — counts, groups, joins, anti-joins, relative dates such as "last month".
+- **Set 2 (25), harder:** growth and percentages, window functions (gap between a customer's first and second order, largest month-on-month increase), the winner in every group, wording that must be mapped to values ("Kanada'daki platin üyeler"), and questions where only one reading is right ("distinct products per order" is not "order lines per order"; "margin on sales" is not "margin on list prices").
+
+Set 1 ran three times, set 2 once:
+
+| Model | Set 1 (3 runs) | Set 2 | Cost / question | Median time |
+| --- | --- | --- | --- | --- |
+| anthropic/claude-haiku-5.5 (current) | 25 · 25 · 25 | 24/25 | $0.0011–0.0012 | 3.0 s |
+| openai/gpt-6-luna | 25 · 25 · 25 | 25/25 | $0.0002 | 2.5 s |
+| deepseek/deepseek-v4.1-flash | 24 · 25 · 24 | 25/25 | $0.0004–0.0007 | 3.1 s |
+| qwen/qwen4-35b-a3b | 25 · 25 · 25 | 25/25 | $0.0002–0.0003 | 2.3–2.6 s |
+
+- → **Fix to the scoring, not the models:** in the first run, 8 of 9 failures were answers to "which X has the most Y?" that returned the whole ranking with the right answer on top — a good answer for a user. Such cases now set `top = true`: only the first rows are compared. The first run above is rescored with that rule. Shares may be written as 12.3 or 0.123 (`percent = true`), and answers rounded to one decimal can use a wider `tolerance`.
+- → **Haiku's one miss was the question's fault:** asked for the best-selling product per category, it left out cancelled orders and said so. That is a fair reading, so the question now says "across all orders".
+- → **DeepSeek's misses were the same easy question twice** ("average product price per category"): no answer within 10 steps. Eight more tries all worked in 2 calls, so it looks like an occasional provider glitch. Eval reports now keep every step the agent took (`steps`) to catch it next time.
+- → **Observation:** writing SQL no longer separates these models; cost does (GPT-6 Luna and Qwen are about 5× cheaper than Haiku). The eval does not score the written report (language, wording, no invented numbers), which the same model also writes.
+- → **Decision: switch to `openai/gpt-6-luna`** (default in `apps/api/src/api/config.py`). Same accuracy, about 5× cheaper and a little faster; its written answers were checked by hand on a few questions, Turkish included, and read as well as Haiku's.
 
 **Known limits**
 

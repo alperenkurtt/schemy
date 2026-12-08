@@ -9,7 +9,7 @@ from openai import OpenAI
 load_dotenv()
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+DEFAULT_MODEL = "openai/gpt-6-luna"
 
 
 def model_name() -> str:

@@ -6,7 +6,12 @@ likes and order its columns freely. A case passes when every gold column can be
 mapped to a distinct agent column so that the rows match:
 
 - as a multiset (default), or in the same order when `ordered = true`;
-- numbers within a small tolerance (rounding differences are fine);
+- with `top = true` ("which X has the most Y?"), the agent may return the whole
+  ranking: only its first rows, as many as the gold rows, are compared;
+- numbers within a small tolerance (rounding differences are fine); a case can
+  widen it with `tolerance` (absolute, e.g. 0.05 for answers rounded to 0.1);
+- with `percent = true`, a share written as a fraction (0.123) also matches the
+  gold percentage (12.3);
 - dates/timestamps compared by their date part, text trimmed and case-sensitive.
 
 Cases live in TOML files (stdlib `tomllib`, so multi-line SQL stays readable):
@@ -16,11 +21,15 @@ Cases live in TOML files (stdlib `tomllib`, so multi-line SQL stays readable):
     question = "Almanya'ya kaç sipariş gitti?"
     tags = ["count", "value-match", "tr"]
     ordered = false        # optional, default false
+    top = false            # optional, default false
+    percent = false        # optional, default false
+    tolerance = 0.01       # optional, absolute, default 0.01
     sql = '''
     SELECT count(*) FROM "Orders" WHERE "ShipCountry" = 'Germany'
     '''
 """
 
+import dataclasses
 import datetime as dt
 import decimal
 import itertools
@@ -50,6 +59,9 @@ class EvalCase:
     sql: str
     tags: list[str] = field(default_factory=list)
     ordered: bool = False
+    top: bool = False
+    percent: bool = False
+    tolerance: float = ABS_TOL
 
 
 @dataclass
@@ -69,6 +81,7 @@ class CaseResult:
     cost_usd: float
     elapsed_s: float
     error: str | None = None
+    steps: list[str] = field(default_factory=list)  # the agent's queries and errors, in order
 
 
 def load_cases(path: str | Path) -> list[EvalCase]:
@@ -81,6 +94,9 @@ def load_cases(path: str | Path) -> list[EvalCase]:
             sql=c["sql"].strip(),
             tags=list(c.get("tags", [])),
             ordered=bool(c.get("ordered", False)),
+            top=bool(c.get("top", False)),
+            percent=bool(c.get("percent", False)),
+            tolerance=float(c.get("tolerance", ABS_TOL)),
         )
         for c in data.get("case", [])
     ]
@@ -114,14 +130,14 @@ def _norm(value: Any) -> Any:
     return str(value)
 
 
-def _cell_equal(a: Any, b: Any) -> bool:
+def _cell_equal(a: Any, b: Any, tol: float) -> bool:
     if isinstance(a, float) and isinstance(b, float):
-        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=ABS_TOL)
+        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=tol)
     return a == b
 
 
-def _rows_equal(a: Sequence[Any], b: Sequence[Any]) -> bool:
-    return all(_cell_equal(x, y) for x, y in zip(a, b, strict=True))
+def _rows_equal(a: Sequence[Any], b: Sequence[Any], tol: float) -> bool:
+    return all(_cell_equal(x, y, tol) for x, y in zip(a, b, strict=True))
 
 
 def _sort_key(row: Sequence[Any]) -> tuple[Any, ...]:
@@ -132,16 +148,16 @@ def _sort_key(row: Sequence[Any]) -> tuple[Any, ...]:
     )
 
 
-def _multiset_equal(gold: list[tuple[Any, ...]], pred: list[tuple[Any, ...]]) -> bool:
+def _multiset_equal(gold: list[tuple[Any, ...]], pred: list[tuple[Any, ...]], tol: float) -> bool:
     gold_sorted = sorted(gold, key=_sort_key)
     pred_sorted = sorted(pred, key=_sort_key)
-    if all(_rows_equal(g, p) for g, p in zip(gold_sorted, pred_sorted, strict=True)):
+    if all(_rows_equal(g, p, tol) for g, p in zip(gold_sorted, pred_sorted, strict=True)):
         return True
     # Sorting can split near-equal floats across a rounding boundary: fall back to matching.
     unused = list(pred)
     for g in gold:
         for i, p in enumerate(unused):
-            if _rows_equal(g, p):
+            if _rows_equal(g, p, tol):
                 del unused[i]
                 break
         else:
@@ -149,14 +165,40 @@ def _multiset_equal(gold: list[tuple[Any, ...]], pred: list[tuple[Any, ...]]) ->
     return True
 
 
-def _column_compatible(gold_col: list[Any], pred_col: list[Any], ordered: bool) -> bool:
+def _column_compatible(gold_col: list[Any], pred_col: list[Any], ordered: bool, tol: float) -> bool:
     if ordered:
-        return all(_cell_equal(g, p) for g, p in zip(gold_col, pred_col, strict=True))
-    return _multiset_equal([(v,) for v in gold_col], [(v,) for v in pred_col])
+        return all(_cell_equal(g, p, tol) for g, p in zip(gold_col, pred_col, strict=True))
+    return _multiset_equal([(v,) for v in gold_col], [(v,) for v in pred_col], tol)
 
 
-def compare_results(gold: QueryResult, pred: QueryResult, *, ordered: bool = False) -> Comparison:
+def compare_results(
+    gold: QueryResult,
+    pred: QueryResult,
+    *,
+    ordered: bool = False,
+    top: bool = False,
+    percent: bool = False,
+    tolerance: float = ABS_TOL,
+) -> Comparison:
     """Does `pred` contain the answer in `gold`? See the module docstring for the rules."""
+    result = _compare(gold, pred, ordered, top, tolerance)
+    if result.passed or not percent:
+        return result
+    # The agent may have written shares as fractions: try again with numbers × 100.
+    scaled = [
+        tuple(float(v) * 100 if isinstance(v, int | float | decimal.Decimal) else v for v in row)
+        for row in pred.rows
+    ]
+    retry = _compare(gold, dataclasses.replace(pred, rows=scaled), ordered, top, tolerance)
+    return retry if retry.passed else result
+
+
+def _compare(
+    gold: QueryResult, pred: QueryResult, ordered: bool, top: bool, tol: float
+) -> Comparison:
+    if top and len(pred.rows) > len(gold.rows):
+        # A ranking whose first rows are the answer; truncation past them does not matter.
+        pred = dataclasses.replace(pred, rows=pred.rows[: len(gold.rows)], truncated=False)
     if gold.truncated or pred.truncated:
         return Comparison(False, "result too large to compare (truncated)")
     if len(gold.rows) != len(pred.rows):
@@ -173,7 +215,11 @@ def compare_results(gold: QueryResult, pred: QueryResult, *, ordered: bool = Fal
 
     # Which agent columns could stand for each gold column, judged column by column.
     candidates = [
-        [j for j, pc in enumerate(pred_cols) if _column_compatible(list(gc), list(pc), ordered)]
+        [
+            j
+            for j, pc in enumerate(pred_cols)
+            if _column_compatible(list(gc), list(pc), ordered, tol)
+        ]
         for gc in gold_cols
     ]
     for i, cands in enumerate(candidates):
@@ -188,9 +234,9 @@ def compare_results(gold: QueryResult, pred: QueryResult, *, ordered: bool = Fal
             continue
         projected = [tuple(row[j] for j in mapping) for row in pred_rows]
         if ordered:
-            if all(_rows_equal(g, p) for g, p in zip(gold_rows, projected, strict=True)):
+            if all(_rows_equal(g, p, tol) for g, p in zip(gold_rows, projected, strict=True)):
                 return Comparison(True, "match")
-        elif _multiset_equal(gold_rows, projected):
+        elif _multiset_equal(gold_rows, projected, tol):
             return Comparison(True, "match")
     return Comparison(False, "columns match individually but not as rows")
 
@@ -207,6 +253,7 @@ def run_case(
     model: str,
 ) -> CaseResult:
     started = time.perf_counter()
+    steps: list[str] = []
 
     def done(passed: bool, reason: str, agent: AgentResult | None, error: str | None = None):
         return CaseResult(
@@ -219,6 +266,7 @@ def run_case(
             cost_usd=agent.usage.cost_usd if agent else 0.0,
             elapsed_s=time.perf_counter() - started,
             error=error,
+            steps=steps,
         )
 
     try:
@@ -230,7 +278,10 @@ def run_case(
     try:
         events = run_agent(case.question, dataset_path, profile, client=client, model=model)
         while True:
-            next(events)
+            event = next(events)
+            if event.type in ("sql", "sql_error", "error"):
+                detail = event.data.get("error") or event.data.get("message") or ""
+                steps.append(f"{event.type}: {event.data.get('sql') or ''} {detail}".strip())
     except StopIteration as stop:
         agent = stop.value
     except Exception as e:  # network / provider errors: record and move on
@@ -238,5 +289,12 @@ def run_case(
 
     if agent is None or agent.result is None:
         return done(False, "no answer", agent, error=agent.assumptions if agent else None)
-    comparison = compare_results(gold, agent.result, ordered=case.ordered)
+    comparison = compare_results(
+        gold,
+        agent.result,
+        ordered=case.ordered,
+        top=case.top,
+        percent=case.percent,
+        tolerance=case.tolerance,
+    )
     return done(comparison.passed, comparison.reason, agent)
