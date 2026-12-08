@@ -31,6 +31,8 @@ export function Home({
   active,
   schema,
   schemaError,
+  waking,
+  notice,
   busy,
   onAsk,
   onStop,
@@ -38,6 +40,8 @@ export function Home({
   active: DatasetRef;
   schema: DatasetSchema | undefined;
   schemaError: string | null;
+  waking: boolean;
+  notice: string | null;
   busy: boolean;
   onAsk: (q: string) => void;
   onStop: () => void;
@@ -75,7 +79,14 @@ export function Home({
         ))}
       </div>
       {info?.source && <SourceLine source={info.source} />}
-      {schemaError && <p className="mt-4 text-sm text-bad">{schemaError}</p>}
+      {waking && (
+        <p className="mx-auto mt-5 inline-flex items-center gap-2 text-sm text-muted">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-yellow-400" />
+          Waking up the server. On the free plan this can take up to a minute.
+        </p>
+      )}
+      {notice && <p className="mx-auto mt-5 max-w-lg text-sm text-muted">{notice}</p>}
+      {schemaError && <p className="mx-auto mt-5 max-w-lg text-sm text-bad">{schemaError}</p>}
     </section>
   );
 }

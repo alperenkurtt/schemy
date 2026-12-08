@@ -49,15 +49,34 @@ export type DatasetSchema = {
   }[];
 };
 
+/** Shown when the backend does not answer: the free Render plan sleeps when idle. */
+export const SERVER_DOWN =
+  "The server is not responding. On the free plan it sleeps when idle and needs up to a minute to wake up. Please try again shortly.";
+
+export const UPLOAD_GONE =
+  "This dataset is no longer on the server: uploads on the free server are cleared when it restarts. Upload the file again to keep asking.";
+
 async function errorMessage(res: Response) {
   const body = await res.json().catch(() => null);
-  return typeof body?.detail === "string" ? body.detail : `The request failed (${res.status}).`;
+  if (typeof body?.detail === "string") return body.detail;
+  // No message from the backend: the proxy could not reach it (asleep, restarting or down).
+  return res.status >= 500 ? SERVER_DOWN : `The request failed (${res.status}).`;
+}
+
+/** fetch() itself rejects when the network or the proxy is unreachable. */
+async function send(input: string, init?: RequestInit) {
+  try {
+    return await fetch(input, init);
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new Error(SERVER_DOWN);
+  }
 }
 
 export class NotFoundError extends Error {}
 
 export async function getDatasetSchema(id: string, signal?: AbortSignal) {
-  const res = await fetch(`/api/datasets/${encodeURIComponent(id)}`, { signal });
+  const res = await send(`/api/datasets/${encodeURIComponent(id)}`, { signal });
   if (res.status === 404) throw new NotFoundError("Dataset not found.");
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as DatasetSchema;
@@ -84,9 +103,10 @@ export function uploadDataset(
     xhr.onload = () => {
       if (xhr.status === 201) return resolve(xhr.response as DatasetSchema);
       const detail = xhr.response?.detail;
-      reject(new Error(typeof detail === "string" ? detail : `Upload failed (${xhr.status}).`));
+      if (typeof detail === "string") return reject(new Error(detail));
+      reject(new Error(xhr.status >= 500 || xhr.status === 0 ? SERVER_DOWN : `Upload failed (${xhr.status}).`));
     };
-    xhr.onerror = () => reject(new Error("Upload failed: the server could not be reached."));
+    xhr.onerror = () => reject(new Error(SERVER_DOWN));
     xhr.onabort = () => reject(new DOMException("Upload cancelled.", "AbortError"));
     xhr.send(form);
   });
@@ -94,7 +114,7 @@ export function uploadDataset(
 }
 
 export async function deleteDataset(id: string): Promise<void> {
-  const res = await fetch(`/api/datasets/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const res = await send(`/api/datasets/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!res.ok && res.status !== 404) throw new Error(await errorMessage(res));
 }
 
@@ -108,12 +128,13 @@ export async function streamAsk(
   onEvent: (e: AskEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch("/api/ask", {
+  const res = await send("/api/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, dataset }),
     signal,
   });
+  if (res.status === 404) throw new NotFoundError(UPLOAD_GONE);
   if (!res.ok || !res.body) throw new Error(await errorMessage(res));
 
   const reader = res.body.getReader();

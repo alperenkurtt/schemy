@@ -177,24 +177,24 @@ export default function HowItWorks() {
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-faint">
                 <tr className="border-b border-line">
-                  <th className="px-4 py-3 font-normal">Model</th>
-                  <th className="px-4 py-3 font-normal">Correct</th>
-                  <th className="px-4 py-3 font-normal">Cost / question</th>
-                  <th className="px-4 py-3 font-normal">Median time</th>
+                  <th className="px-3 py-3 sm:px-4 font-normal">Model</th>
+                  <th className="px-3 py-3 sm:px-4 font-normal">Correct</th>
+                  <th className="px-3 py-3 sm:px-4 font-normal">Cost / question</th>
+                  <th className="hidden px-3 py-3 sm:px-4 font-normal sm:table-cell">Median time</th>
                 </tr>
               </thead>
               <tbody>
                 {MODELS.map((m) => (
                   <tr key={m.id} className="border-b border-line last:border-0">
-                    <td className="px-4 py-3 text-text">
+                    <td className="px-3 py-3 sm:px-4 whitespace-nowrap text-text">
                       {m.name}
                       {m.used && (
                         <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">in use</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-text tabular-nums">{m.score}/50</td>
-                    <td className="px-4 py-3 text-muted tabular-nums">{m.cost}</td>
-                    <td className="px-4 py-3 text-muted tabular-nums">{m.time}</td>
+                    <td className="px-3 py-3 sm:px-4 text-text tabular-nums">{m.score}/50</td>
+                    <td className="px-3 py-3 sm:px-4 text-muted tabular-nums">{m.cost}</td>
+                    <td className="hidden px-3 py-3 sm:px-4 text-muted tabular-nums sm:table-cell">{m.time}</td>
                   </tr>
                 ))}
               </tbody>

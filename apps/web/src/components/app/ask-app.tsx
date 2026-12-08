@@ -5,7 +5,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
-import { deleteDataset, getDatasetSchema, NotFoundError, streamAsk, type DatasetSchema } from "@/lib/api";
+import {
+  deleteDataset,
+  getDatasetSchema,
+  NotFoundError,
+  SERVER_DOWN,
+  streamAsk,
+  UPLOAD_GONE,
+  type DatasetSchema,
+} from "@/lib/api";
 import { loadUploads, SAMPLE_DATASETS, saveUploads, type DatasetRef } from "@/lib/my-datasets";
 import { applyEvent, newTurn, type Turn } from "@/lib/turn";
 import { AnswerCard } from "./answer-card";
@@ -15,6 +23,9 @@ import { Sidebar } from "./sidebar";
 import { UploadDialog } from "./upload-dialog";
 
 const DEFAULT_DATASET = SAMPLE_DATASETS[0].id;
+// The free backend sleeps when idle: keep retrying the first request for about a minute.
+const WAKE_RETRY_MS = 5000;
+const WAKE_RETRIES = 12;
 
 /** One chat: the first question starts it, follow-ups are added to it. */
 type Chat = { id: string; datasetId: string; turns: Turn[] };
@@ -26,6 +37,11 @@ export function AskApp() {
   const [chatId, setChatId] = useState<string | null>(null);
   const [schemas, setSchemas] = useState<Record<string, DatasetSchema>>({});
   const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [waking, setWaking] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const retries = useRef(0);
+  // A message about an upload that was dropped from the list.
+  const [notice, setNotice] = useState<string | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [showUpload, setShowUpload] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -59,14 +75,28 @@ export function AskApp() {
     requested.current.add(active.id);
     setSchemaError(null);
     getDatasetSchema(active.id)
-      .then((s) => setSchemas((all) => ({ ...all, [s.id]: s })))
+      .then((s) => {
+        retries.current = 0;
+        setWaking(false);
+        setSchemas((all) => ({ ...all, [s.id]: s }));
+      })
       .catch((e) => {
         requested.current.delete(active.id);
-        // An upload the server no longer has (deleted or expired): drop it from the list.
-        if (e instanceof NotFoundError && !active.sample) forget(active.id);
-        else setSchemaError("Could not reach the server.");
+        // An upload the server no longer has (deleted or expired): drop it from the list and say why.
+        if (e instanceof NotFoundError && !active.sample) {
+          setWaking(false);
+          setNotice(`“${active.name}” was removed. ${UPLOAD_GONE}`);
+          forget(active.id);
+        } else if (retries.current < WAKE_RETRIES) {
+          retries.current += 1;
+          setWaking(true);
+          setTimeout(() => setRetryTick((t) => t + 1), WAKE_RETRY_MS);
+        } else {
+          setWaking(false);
+          setSchemaError(SERVER_DOWN);
+        }
       });
-  }, [active.id, active.sample, forget]);
+  }, [active.id, active.sample, active.name, forget, retryTick]);
 
   // Follow the newest answer as it streams in.
   const last = turns.at(-1);
@@ -126,6 +156,7 @@ export function AskApp() {
     setSchemas((all) => ({ ...all, [s.id]: s }));
     setActiveId(s.id);
     setChatId(null);
+    setNotice(null);
     setShowUpload(false);
   }
 
@@ -137,6 +168,7 @@ export function AskApp() {
   function select(id: string) {
     setActiveId(id);
     setChatId(null);
+    setNotice(null);
   }
 
   function open(c: Chat) {
@@ -233,6 +265,8 @@ export function AskApp() {
               active={active}
               schema={schemas[active.id]}
               schemaError={schemaError}
+              waking={waking}
+              notice={notice}
               busy={busy}
               onAsk={ask}
               onStop={stop}
