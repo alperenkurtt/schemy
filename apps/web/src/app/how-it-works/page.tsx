@@ -5,9 +5,14 @@ import type { ReactNode } from "react";
 
 import { Logo } from "@/components/logo";
 
+const TITLE = "How it works · Schemy";
+const DESCRIPTION = "How Schemy turns a question in any language into SQL, a chart and a short answer.";
+
 export const metadata: Metadata = {
-  title: "How it works · Schemy",
-  description: "How Schemy turns a question in any language into SQL, a chart and a short answer.",
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { type: "article", siteName: "Schemy", title: TITLE, description: DESCRIPTION, url: "/how-it-works" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 const REPO = "https://github.com/alperenkurtt/schemy";
