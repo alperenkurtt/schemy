@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ApiStatus } from "@/components/api-status";
@@ -39,21 +40,22 @@ function DatasetItem({
         <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: tone }} />
         <span className="truncate">{dataset.name}</span>
       </button>
-      {!dataset.sample &&
-        (confirming ? (
-          <button type="button" onClick={onDelete} className="text-xs font-medium text-bad">
-            Delete?
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label={`Delete ${dataset.name}`}
-            onClick={() => setConfirming(true)}
-            className="text-faint opacity-0 transition group-hover:opacity-100 hover:text-bad focus:opacity-100"
-          >
-            <Trash2 size={14} />
-          </button>
-        ))}
+      {dataset.sample ? (
+        <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">SAMPLE</span>
+      ) : confirming ? (
+        <button type="button" onClick={onDelete} className="text-xs font-medium text-bad">
+          Delete?
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Delete ${dataset.name}`}
+          onClick={() => setConfirming(true)}
+          className="text-faint opacity-0 transition group-hover:opacity-100 hover:text-bad focus:opacity-100"
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
     </li>
   );
 }
@@ -126,7 +128,10 @@ export function Sidebar({
         </>
       )}
 
-      <div className="mt-auto px-2.5 pt-4">
+      <div className="mt-auto space-y-3 px-2.5 pt-4">
+        <Link href="/how-it-works" className="block text-[13px] text-muted transition hover:text-text">
+          How it works
+        </Link>
         <ApiStatus />
       </div>
     </aside>

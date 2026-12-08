@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, CircleHelp, Plus } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
@@ -175,15 +176,18 @@ export function AskApp() {
           <button type="button" onClick={goHome} aria-label="Home">
             <Logo />
           </button>
+          <Link href="/how-it-works" aria-label="How it works" className="ml-auto text-muted hover:text-text">
+            <CircleHelp size={18} />
+          </Link>
           <select
             value={active.id}
             onChange={(e) => select(e.target.value)}
             aria-label="Dataset"
-            className="ml-auto max-w-44 truncate rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-text"
+            className="max-w-44 truncate rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-text"
           >
             {datasets.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name}
+                {d.sample ? `${d.name} (sample)` : d.name}
               </option>
             ))}
           </select>

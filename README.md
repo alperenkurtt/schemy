@@ -33,6 +33,7 @@ Nothing in the prompts or code is specific to one dataset: everything the agent 
 | 2026-12-06 | Light redesign: one start screen with a large question field, datasets in a sidebar; sign-in dropped from the plan |
 | 2026-12-07 | Asking opened on the live site; follow-up questions grouped into chats; own domain: schemy.alperenkurt.dev |
 | 2026-12-08 | 50 eval questions for Outdoor Store; four cheap models compared (below) |
+| 2026-12-08 | Switched to GPT-6 Luna; "How it works" page (`/how-it-works`) |
 
 ## Measurements and the decisions they led to
 
